@@ -1,0 +1,1594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pixar-Style 3D Chibi Character Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      /* Soft warm studio backdrop gradient (#ece7df center) */
+      background: radial-gradient(circle at 50% 42%, #f4f0ea 0%, #ece7df 52%, #dcd4c8 100%);
+      color: #463325;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    .studio-glass {
+      background: rgba(250, 246, 240, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(139, 90, 54, 0.22);
+      box-shadow: 0 10px 28px rgba(74, 48, 28, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    }
+    .studio-btn {
+      transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+      color: #543b28;
+      background: rgba(255, 255, 255, 0.58);
+      border: 1px solid rgba(139, 90, 54, 0.18);
+    }
+    .studio-btn:hover {
+      background: rgba(255, 255, 255, 0.92);
+      transform: translateY(-1px);
+    }
+    .studio-btn:active {
+      transform: scale(0.96);
+    }
+    .studio-btn.active {
+      background: linear-gradient(135deg, #9c663d 0%, #7a4b29 100%);
+      color: #ffffff;
+      border-color: rgba(122, 75, 41, 0.65);
+      box-shadow: 0 4px 12px rgba(122, 75, 41, 0.28);
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    #joystick-zone {
+      touch-action: none;
+    }
+    #joystick-base {
+      background: rgba(248, 243, 236, 0.56);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(139, 90, 54, 0.28);
+      box-shadow: inset 0 2px 10px rgba(74, 48, 28, 0.12), 0 6px 20px rgba(74, 48, 28, 0.14);
+    }
+    #joystick-knob {
+      background: radial-gradient(circle at 35% 35%, #b57c52, #8b5a36);
+      border: 2px solid rgba(255, 252, 248, 0.9);
+      box-shadow: 0 4px 12px rgba(74, 48, 28, 0.35);
+      will-change: transform;
+    }
+  </style>
+</head>
+<body class="antialiased">
+
+  <!-- Full-Screen WebGL Viewport -->
+  <div id="canvas-container" aria-label="Interactive 3D Chibi Character Studio"></div>
+
+  <!-- Minimal Top Header -->
+  <header id="hud-top" class="fixed top-0 left-0 right-0 z-20 pointer-events-none p-3 sm:p-4 flex items-center justify-between gap-2 transition-all duration-300">
+    <div class="pointer-events-auto hidden md:flex items-center gap-2 studio-glass rounded-2xl px-3.5 py-2 text-[11px] font-medium text-amber-950/80">
+      <span class="w-2 h-2 rounded-full bg-amber-800/80"></span>
+      <span>WASD / Arrows: Walk • Shift: Run • Space: Jump • Drag: Orbit</span>
+    </div>
+
+    <div class="pointer-events-auto flex items-center gap-2 ml-auto">
+      <button id="btn-reset-cam" type="button" class="studio-glass studio-btn rounded-2xl px-3.5 py-2 text-xs font-semibold">
+        Reset View
+      </button>
+      <button id="btn-hide-ui" type="button" class="studio-glass studio-btn rounded-2xl px-3.5 py-2 text-xs font-semibold">
+        Hide UI
+      </button>
+    </div>
+  </header>
+
+  <!-- Floating Show UI Button (only visible when HUD is hidden) -->
+  <button id="btn-show-ui" type="button" class="hidden fixed top-3 right-3 sm:top-4 sm:right-4 z-30 studio-glass studio-btn rounded-2xl px-3.5 py-2 text-xs font-semibold">
+    Show UI
+  </button>
+
+  <!-- Bottom-Left Mobile Virtual Touch Joystick & Jump -->
+  <div id="joystick-zone" class="fixed bottom-20 sm:bottom-20 left-3 sm:left-5 z-20 flex items-end gap-2.5 transition-all duration-300">
+    <div id="joystick-base" class="relative w-20 h-20 sm:w-24 sm:h-24 rounded-full flex items-center justify-center">
+      <span class="absolute top-1.5 text-[8px] text-amber-900/40 pointer-events-none">▲</span>
+      <span class="absolute bottom-1.5 text-[8px] text-amber-900/40 pointer-events-none">▼</span>
+      <span class="absolute left-2 text-[8px] text-amber-900/40 pointer-events-none">◀</span>
+      <span class="absolute right-2 text-[8px] text-amber-900/40 pointer-events-none">▶</span>
+      <div id="joystick-knob" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full pointer-events-none"></div>
+    </div>
+    <button id="btn-mobile-jump" type="button" class="studio-glass studio-btn w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-[11px] font-semibold" style="touch-action: manipulation;" title="Jump (Space)">
+      Jump
+    </button>
+  </div>
+
+  <!-- Bottom Action Bar -->
+  <section id="hud-bottom" class="fixed bottom-3 left-3 right-3 sm:bottom-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-30 max-w-[calc(100vw-24px)] sm:w-auto sm:max-w-[92vw] transition-all duration-300">
+    <div class="studio-glass rounded-2xl px-2.5 py-2 sm:px-3 sm:py-2.5 flex flex-col gap-1.5 overflow-hidden">
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <span class="text-[10px] font-bold uppercase tracking-wider text-amber-900/70 shrink-0 px-1.5">Actions</span>
+        <button type="button" data-action="idle" class="action-btn studio-btn active shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium">Normal</button>
+        <button type="button" data-action="walk" class="action-btn studio-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium">Walk</button>
+        <button type="button" data-action="handshake" class="action-btn studio-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium">Hand Shake</button>
+        <button type="button" data-action="dance" class="action-btn studio-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium">Dance</button>
+        <button type="button" data-action="play" class="action-btn studio-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium">Play</button>
+        <button type="button" data-action="hug" class="action-btn studio-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium">Hug</button>
+        <button type="button" data-action="greet" class="action-btn studio-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium">Wave</button>
+        <button type="button" data-action="run" class="action-btn studio-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium">Run</button>
+        <button type="button" data-action="jump" class="action-btn studio-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium">Jump</button>
+        <button type="button" data-action="sit" class="action-btn studio-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium">Sit</button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. RENDERER, SCENE, STUDIO ENVIRONMENT & BALANCED 3-POINT LIGHTING
+      // =========================================================================
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+
+      const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.1, 100);
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: 'high-performance'
+      });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.0;
+      container.appendChild(renderer.domElement);
+
+      // Soft Studio Environment Map for subtle sunglasses reflection & natural warmth
+      function createStudioEnvMap() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, 256);
+        g.addColorStop(0.0, '#fffaf2');
+        g.addColorStop(0.48, '#ede6dc');
+        g.addColorStop(0.55, '#a89a8b');
+        g.addColorStop(1.0, '#665b50');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 512, 256);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(72, 22, 130, 48);
+        ctx.fillRect(310, 32, 110, 40);
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+      scene.environment = createStudioEnvMap();
+
+      // Balanced 3-Point Warm Studio Lighting (rich contrast, never washed out)
+      const hemiLight = new THREE.HemisphereLight(0xfff9f0, 0xc2b29f, 0.72);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xfff7ec, 1.05);
+      keyLight.position.set(3.5, 6.8, 4.8);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 0.5;
+      keyLight.shadow.camera.far = 22;
+      const shBound = 4.8;
+      keyLight.shadow.camera.left = -shBound;
+      keyLight.shadow.camera.right = shBound;
+      keyLight.shadow.camera.top = shBound;
+      keyLight.shadow.camera.bottom = -shBound;
+      keyLight.shadow.bias = -0.0004;
+      keyLight.shadow.radius = 3.5;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0xffe9d4, 0.44);
+      fillLight.position.set(-4.2, 3.2, 3.6);
+      scene.add(fillLight);
+
+      const rimLight = new THREE.DirectionalLight(0xfff1e0, 0.42);
+      rimLight.position.set(-1.0, 4.2, -4.8);
+      scene.add(rimLight);
+
+      // Soft Shadow-Catching Studio Floor & Ground Ring Marker
+      const shadowFloor = new THREE.Mesh(
+        new THREE.CircleGeometry(24, 64),
+        new THREE.ShadowMaterial({ opacity: 0.16 })
+      );
+      shadowFloor.rotation.x = -Math.PI / 2;
+      shadowFloor.receiveShadow = true;
+      scene.add(shadowFloor);
+
+      const markerRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.56, 0.59, 64),
+        new THREE.MeshBasicMaterial({
+          color: 0x8b5a36,
+          transparent: true,
+          opacity: 0.28,
+          side: THREE.DoubleSide
+        })
+      );
+      markerRing.rotation.x = -Math.PI / 2;
+      markerRing.position.y = 0.003;
+      scene.add(markerRing);
+
+      // =========================================================================
+      // 2. PROCEDURAL TEXTURES (WOVEN LINEN CLOTH & WARM TAN BLUSHED SKIN)
+      // =========================================================================
+      function createWovenClothBumpMap() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, 256, 256);
+
+        for (let y = 0; y < 256; y += 4) {
+          for (let x = 0; x < 256; x += 4) {
+            const checker = ((x + y) / 4) % 2 === 0;
+            const v = checker ? 148 + Math.random() * 18 : 104 + Math.random() * 18;
+            ctx.fillStyle = `rgb(${v | 0},${v | 0},${v | 0})`;
+            ctx.fillRect(x, y, 4, 4);
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(8, 8);
+        return tex;
+      }
+
+      function createWarmTanFaceTexture() {
+        const c = document.createElement('canvas');
+        c.width = 1024;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+
+        // Warm tan skin gradient (#d9a07b)
+        const baseGrad = ctx.createLinearGradient(0, 0, 0, 512);
+        baseGrad.addColorStop(0.0, '#d0946d');
+        baseGrad.addColorStop(0.45, '#dda580');
+        baseGrad.addColorStop(0.75, '#d59973');
+        baseGrad.addColorStop(1.0, '#c2845e');
+        ctx.fillStyle = baseGrad;
+        ctx.fillRect(0, 0, 1024, 512);
+
+        // Soft rosy cheek blush on both cheeks (UV u=0.5 is front center)
+        function drawBlush(cx, cy, rx, ry, alpha) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.scale(1.0, ry / rx);
+          const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+          rg.addColorStop(0.0, `rgba(228, 106, 90, ${alpha})`);
+          rg.addColorStop(0.55, `rgba(224, 112, 94, ${alpha * 0.45})`);
+          rg.addColorStop(1.0, 'rgba(224, 112, 94, 0.0)');
+          ctx.fillStyle = rg;
+          ctx.beginPath();
+          ctx.arc(0, 0, rx, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        drawBlush(512 - 86, 296, 60, 42, 0.48);
+        drawBlush(512 + 86, 296, 60, 42, 0.48);
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        tex.anisotropy = 4;
+        return tex;
+      }
+
+      function createDesignerLensTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+
+        // Polarized luxury smoky-obsidian to warm espresso gradient
+        const grad = ctx.createLinearGradient(0, 0, 0, 256);
+        grad.addColorStop(0.0, '#07080c');
+        grad.addColorStop(0.45, '#121015');
+        grad.addColorStop(0.82, '#241b17');
+        grad.addColorStop(1.0, '#38271e');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 256, 256);
+
+        // Subtle crisp diagonal studio glass reflection streak
+        ctx.save();
+        ctx.translate(128, 128);
+        ctx.rotate(-0.55);
+        const sheen = ctx.createLinearGradient(-140, 0, 140, 0);
+        sheen.addColorStop(0.0, 'rgba(255,255,255,0)');
+        sheen.addColorStop(0.42, 'rgba(255,252,245,0.03)');
+        sheen.addColorStop(0.50, 'rgba(255,252,245,0.22)');
+        sheen.addColorStop(0.58, 'rgba(255,252,245,0.04)');
+        sheen.addColorStop(1.0, 'rgba(255,255,255,0)');
+        ctx.fillStyle = sheen;
+        ctx.fillRect(-160, -180, 320, 360);
+        ctx.restore();
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      const clothBump = createWovenClothBumpMap();
+      const designerLensTex = createDesignerLensTexture();
+
+      // =========================================================================
+      // 3. SOFT-SCULPTED MATTE CLOTH, WARM TAN SKIN & GLOSSY SUNGLASSES MATERIALS
+      // =========================================================================
+      const mats = {
+        faceSkin: new THREE.MeshStandardMaterial({
+          map: createWarmTanFaceTexture(),
+          roughness: 0.62,
+          metalness: 0.0
+        }),
+        skin: new THREE.MeshStandardMaterial({
+          color: 0xd9a07b,
+          roughness: 0.62,
+          metalness: 0.0
+        }),
+        undercapCream: new THREE.MeshStandardMaterial({
+          color: 0xf4eee6,
+          bumpMap: clothBump,
+          bumpScale: 0.004,
+          roughness: 0.90,
+          metalness: 0.0,
+          side: THREE.DoubleSide
+        }),
+        hijabChestnut: new THREE.MeshStandardMaterial({
+          color: 0x8b5a36,
+          bumpMap: clothBump,
+          bumpScale: 0.006,
+          roughness: 0.88,
+          metalness: 0.02,
+          side: THREE.DoubleSide
+        }),
+        dressCream: new THREE.MeshStandardMaterial({
+          color: 0xf3eee6,
+          bumpMap: clothBump,
+          bumpScale: 0.0045,
+          roughness: 0.90,
+          metalness: 0.0,
+          side: THREE.DoubleSide
+        }),
+        dressShadow: new THREE.MeshStandardMaterial({
+          color: 0xcfc4b4,
+          roughness: 0.95,
+          side: THREE.DoubleSide
+        }),
+        shoeCream: new THREE.MeshStandardMaterial({
+          color: 0xeae2d6,
+          roughness: 0.68,
+          metalness: 0.02
+        }),
+        shoeSole: new THREE.MeshStandardMaterial({
+          color: 0x9c866d,
+          roughness: 0.82
+        }),
+        sunglassFrame: new THREE.MeshPhysicalMaterial({
+          color: 0x101114,
+          roughness: 0.14,
+          metalness: 0.08,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.06,
+          side: THREE.DoubleSide
+        }),
+        sunglassLens: new THREE.MeshPhysicalMaterial({
+          map: designerLensTex,
+          color: 0xffffff,
+          roughness: 0.04,
+          metalness: 0.32,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.02,
+          transparent: true,
+          opacity: 0.94,
+          side: THREE.DoubleSide
+        }),
+        sunglassGold: new THREE.MeshStandardMaterial({
+          color: 0xd8b26e,
+          metalness: 0.92,
+          roughness: 0.22
+        })
+      };
+
+      function castMesh(geo, mat) {
+        const m = new THREE.Mesh(geo, mat);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        return m;
+      }
+
+      // =========================================================================
+      // 4. BUILD SOFT-SCULPTED CHIBI 3D CHARACTER RIG
+      // =========================================================================
+      const charRoot = new THREE.Group();
+      scene.add(charRoot);
+
+      const rig = {
+        root: charRoot,
+        bodyRoot: new THREE.Group(),
+        dressGroup: new THREE.Group(),
+        torso: new THREE.Group(),
+        head: new THREE.Group(),
+        hijabTail: new THREE.Group(),
+        leftShoulder: null,
+        leftElbow: null,
+        leftHand: null,
+        rightShoulder: null,
+        rightElbow: null,
+        rightHand: null,
+        leftHip: null,
+        rightHip: null
+      };
+
+      charRoot.add(rig.bodyRoot);
+
+      // -------------------------------------------------------------------------
+      // 4A. PLEATED CREAM A-LINE DRESS
+      // -------------------------------------------------------------------------
+      rig.dressGroup.position.set(0, 0.14, 0);
+      rig.bodyRoot.add(rig.dressGroup);
+
+      const dressPoints = [
+        new THREE.Vector2(0.39, 0.00),
+        new THREE.Vector2(0.385, 0.03),
+        new THREE.Vector2(0.355, 0.18),
+        new THREE.Vector2(0.310, 0.38),
+        new THREE.Vector2(0.258, 0.58),
+        new THREE.Vector2(0.212, 0.76),
+        new THREE.Vector2(0.182, 0.88),
+        new THREE.Vector2(0.125, 0.94),
+        new THREE.Vector2(0.06, 0.94)
+      ];
+      const dressGeo = new THREE.LatheGeometry(dressPoints, 56);
+      const dPos = dressGeo.attributes.position;
+      for (let i = 0; i < dPos.count; i++) {
+        const vx = dPos.getX(i);
+        const vy = dPos.getY(i);
+        const vz = dPos.getZ(i);
+        const angle = Math.atan2(vz, vx);
+        const hemWeight = Math.max(0, 1.0 - vy / 0.72);
+        const pleat = 1.0 + Math.sin(angle * 7.0) * 0.028 * hemWeight * hemWeight;
+        dPos.setXYZ(i, vx * pleat * 1.02, vy, vz * pleat * 0.93);
+      }
+      dressGeo.computeVertexNormals();
+      rig.dressGroup.add(castMesh(dressGeo, mats.dressCream));
+
+      const hemCap = new THREE.Mesh(new THREE.CircleGeometry(0.37, 32), mats.dressShadow);
+      hemCap.rotation.x = Math.PI / 2;
+      hemCap.position.y = 0.02;
+      rig.dressGroup.add(hemCap);
+
+      // Upper Torso Pivot
+      rig.torso.position.set(0, 0.96, 0);
+      rig.bodyRoot.add(rig.torso);
+
+      const neckMesh = castMesh(new THREE.CylinderGeometry(0.082, 0.095, 0.16, 20), mats.skin);
+      neckMesh.position.set(0, 0.12, 0);
+      rig.torso.add(neckMesh);
+
+      // -------------------------------------------------------------------------
+      // 4B. ORGANIC WRAPPED CHESTNUT HIJAB NECK FOLDS & FLOWING BACK DRAPE
+      // -------------------------------------------------------------------------
+      const hijabChestGroup = new THREE.Group();
+      hijabChestGroup.position.set(0, 0.08, 0);
+      rig.torso.add(hijabChestGroup);
+
+      // Soft stacked organic scarf folds around neck and upper chest
+      const foldSpecs = [
+        { r: 0.188, tube: 0.044, y: 0.055, z: 0.015, tilt: 0.16, sx: 1.06, sy: 0.94 },
+        { r: 0.208, tube: 0.048, y: 0.005, z: 0.032, tilt: 0.24, sx: 1.08, sy: 0.92 },
+        { r: 0.222, tube: 0.046, y: -0.052, z: 0.045, tilt: 0.30, sx: 1.04, sy: 0.90 }
+      ];
+      foldSpecs.forEach((f, idx) => {
+        const tGeo = new THREE.TorusGeometry(f.r, f.tube, 18, 42);
+        const tp = tGeo.attributes.position;
+        for (let i = 0; i < tp.count; i++) {
+          const x = tp.getX(i);
+          const y = tp.getY(i);
+          const z = tp.getZ(i);
+          const wave = Math.sin(Math.atan2(y, x) * 4.0 + idx * 1.3) * 0.008;
+          tp.setZ(i, z + wave);
+        }
+        tGeo.computeVertexNormals();
+        const mesh = castMesh(tGeo, mats.hijabChestnut);
+        mesh.rotation.x = Math.PI / 2 + f.tilt;
+        mesh.scale.set(f.sx, f.sy, 0.88);
+        mesh.position.set(0, f.y, f.z);
+        hijabChestGroup.add(mesh);
+      });
+
+      // Flowing Hijab Tail draped cleanly over the back of the A-line dress (zero clipping)
+      rig.hijabTail.position.set(0.06, 0.02, -0.22);
+      hijabChestGroup.add(rig.hijabTail);
+
+      const tailGeo = new THREE.PlaneGeometry(0.38, 0.86, 24, 36);
+      const tPos = tailGeo.attributes.position;
+      for (let i = 0; i < tPos.count; i++) {
+        const u = tPos.getX(i); // [-0.19, 0.19]
+        const v = tPos.getY(i); // [-0.43, 0.43]
+        const t = Math.max(0, Math.min(1, (0.43 - v) / 0.86));
+        const widthFactor = 0.72 + 0.55 * Math.pow(t, 0.85);
+        const x = u * widthFactor + Math.sin(t * Math.PI) * 0.04;
+        const y = -t * 0.84;
+        // Slope smoothly outward past the A-line dress so there is zero back clipping
+        const z = -0.02 - t * 0.24 - Math.abs(u) * 0.18 + Math.sin(u * 14.0 + t * 2.5) * 0.016 * t;
+        tPos.setXYZ(i, x, y, z);
+      }
+      tailGeo.computeVertexNormals();
+      const tailMesh = castMesh(tailGeo, mats.hijabChestnut);
+      rig.hijabTail.add(tailMesh);
+
+      // -------------------------------------------------------------------------
+      // 4C. SCULPTED CHIBI HEAD, DESIGNER SUNGLASSES & LAYERED HIJAB HOOD
+      // -------------------------------------------------------------------------
+      rig.head.position.set(0, 0.16, 0.01);
+      rig.torso.add(rig.head);
+
+      const headCenterY = 0.36;
+
+      const faceGeo = new THREE.SphereGeometry(0.365, 48, 40);
+      const fPos = faceGeo.attributes.position;
+      for (let i = 0; i < fPos.count; i++) {
+        let x = fPos.getX(i);
+        let y = fPos.getY(i);
+        let z = fPos.getZ(i);
+        if (y < 0.02 && y > -0.26) {
+          const cheekFactor = Math.sin(((y + 0.26) / 0.28) * Math.PI);
+          x *= 1.0 + 0.055 * cheekFactor;
+          z *= 1.0 + 0.03 * cheekFactor;
+        }
+        if (y < -0.22) {
+          y = -0.22 + (y + 0.22) * 0.86;
+        }
+        fPos.setXYZ(i, x * 1.02, y * 0.98, z * 0.97);
+      }
+      faceGeo.computeVertexNormals();
+      const faceMesh = castMesh(faceGeo, mats.faceSkin);
+      faceMesh.rotation.y = -Math.PI / 2;
+      faceMesh.position.set(0, headCenterY, 0.02);
+      rig.head.add(faceMesh);
+
+      // Sleek Luxury Designer Cat-Eye Sunglasses with Gold Hardware & Polarized Gradient Lenses
+      const sunglassesGroup = new THREE.Group();
+      sunglassesGroup.position.set(0, headCenterY + 0.022, 0.406);
+      rig.head.add(sunglassesGroup);
+
+      function createCatEyePath(scaleFactor) {
+        const s = scaleFactor;
+        const path = new THREE.Shape();
+        // Sleek modern upswept cat-eye / geometric designer silhouette (+X = outer wing, -X = nose side)
+        path.moveTo(-0.104 * s, 0.056 * s);
+        path.bezierCurveTo(-0.045 * s, 0.084 * s, 0.055 * s, 0.090 * s, 0.136 * s, 0.094 * s); // Upswept browline
+        path.bezierCurveTo(0.144 * s, 0.090 * s, 0.140 * s, 0.032 * s, 0.120 * s, -0.028 * s); // Crisp outer wing taper
+        path.bezierCurveTo(0.102 * s, -0.078 * s, 0.048 * s, -0.096 * s, -0.018 * s, -0.090 * s); // Contoured lower cheek rim
+        path.bezierCurveTo(-0.074 * s, -0.084 * s, -0.106 * s, -0.044 * s, -0.112 * s, 0.010 * s); // Sculpted nasal curve
+        path.bezierCurveTo(-0.115 * s, 0.034 * s, -0.112 * s, 0.050 * s, -0.104 * s, 0.056 * s);
+        return path;
+      }
+
+      // Outer beveled acetate frame with inner cutout
+      const designerFrameShape = createCatEyePath(1.0);
+      const designerLensCutout = createCatEyePath(0.835);
+      designerFrameShape.holes.push(designerLensCutout);
+
+      const designerFrameGeo = new THREE.ExtrudeGeometry(designerFrameShape, {
+        depth: 0.015,
+        bevelEnabled: true,
+        bevelSegments: 4,
+        steps: 1,
+        bevelSize: 0.006,
+        bevelThickness: 0.006,
+        curveSegments: 28
+      });
+      designerFrameGeo.translate(0, 0, -0.0075);
+
+      // Matching polarized lens plate with normalized UVs for the vertical smoke gradient
+      const designerLensShape = createCatEyePath(0.86);
+      const designerLensGeo = new THREE.ExtrudeGeometry(designerLensShape, {
+        depth: 0.005,
+        bevelEnabled: true,
+        bevelSegments: 2,
+        steps: 1,
+        bevelSize: 0.002,
+        bevelThickness: 0.003,
+        curveSegments: 28
+      });
+      designerLensGeo.translate(0, 0, -0.0025);
+      // Normalize UVs cleanly across the lens height so gradient maps top-to-bottom
+      const lPos = designerLensGeo.attributes.position;
+      const lUv = designerLensGeo.attributes.uv;
+      for (let i = 0; i < lPos.count; i++) {
+        const u = (lPos.getX(i) + 0.12) / 0.26;
+        const v = (lPos.getY(i) + 0.09) / 0.19;
+        lUv.setXY(i, Math.max(0, Math.min(1, u)), Math.max(0, Math.min(1, v)));
+      }
+      lUv.needsUpdate = true;
+
+      function buildDesignerSide(side) {
+        const sideGroup = new THREE.Group();
+        sideGroup.position.set(side * 0.136, 0, -0.020);
+        sideGroup.rotation.y = side * 0.19;
+
+        // Mirror geometry cleanly for left (-1) vs right (+1)
+        const mirrorWrap = new THREE.Group();
+        mirrorWrap.scale.x = side;
+        sideGroup.add(mirrorWrap);
+
+        // Beveled glossy black acetate rim
+        mirrorWrap.add(castMesh(designerFrameGeo, mats.sunglassFrame));
+
+        // Polarized gradient dark lens recessed neatly inside the rim
+        const lensMesh = new THREE.Mesh(designerLensGeo, mats.sunglassLens);
+        lensMesh.position.z = 0.002;
+        mirrorWrap.add(lensMesh);
+
+        // Brushed champagne-gold designer corner wing accent & double hinge rivets
+        const wingAccent = castMesh(new THREE.BoxGeometry(0.032, 0.008, 0.006), mats.sunglassGold);
+        wingAccent.position.set(0.114, 0.072, 0.013);
+        wingAccent.rotation.z = 0.12;
+        mirrorWrap.add(wingAccent);
+
+        const rivet = castMesh(new THREE.SphereGeometry(0.0055, 10, 10), mats.sunglassGold);
+        rivet.position.set(0.125, 0.056, 0.013);
+        mirrorWrap.add(rivet);
+
+        // Sculpted tapered acetate temple arm with brushed gold side inlay
+        const armCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0.130, 0.064, 0.000),
+          new THREE.Vector3(0.172, 0.060, -0.085),
+          new THREE.Vector3(0.184, 0.044, -0.250)
+        ]);
+        const armGeo = new THREE.TubeGeometry(armCurve, 16, 0.012, 8, false);
+        armGeo.scale(0.65, 1.35, 1.0); // Sleek flat-sided designer temple profile
+        mirrorWrap.add(castMesh(armGeo, mats.sunglassFrame));
+
+        const goldInlayCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0.136, 0.064, -0.006),
+          new THREE.Vector3(0.178, 0.060, -0.078),
+          new THREE.Vector3(0.183, 0.054, -0.120)
+        ]);
+        mirrorWrap.add(castMesh(new THREE.TubeGeometry(goldInlayCurve, 10, 0.0035, 6, false), mats.sunglassGold));
+
+        // Subtle gold nose pad arm tucked behind the inner rim
+        const padArm = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 0.022, 6), mats.sunglassGold);
+        padArm.position.set(-0.096, 0.004, -0.012);
+        padArm.rotation.x = 0.7;
+        mirrorWrap.add(padArm);
+
+        return sideGroup;
+      }
+
+      sunglassesGroup.add(buildDesignerSide(-1));
+      sunglassesGroup.add(buildDesignerSide(1));
+
+      // Sleek Brushed Champagne-Gold Double Nose Bridge & Minimalist Top Brow Bar
+      const lowerBridgeCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.040, 0.022, -0.002),
+        new THREE.Vector3(0.0, 0.032, 0.009),
+        new THREE.Vector3(0.040, 0.022, -0.002)
+      ]);
+      sunglassesGroup.add(castMesh(new THREE.TubeGeometry(lowerBridgeCurve, 16, 0.0075, 8, false), mats.sunglassGold));
+
+      const topBrowBarCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.056, 0.062, -0.004),
+        new THREE.Vector3(0.0, 0.070, 0.008),
+        new THREE.Vector3(0.056, 0.062, -0.004)
+      ]);
+      sunglassesGroup.add(castMesh(new THREE.TubeGeometry(topBrowBarCurve, 16, 0.0055, 8, false), mats.sunglassGold));
+
+      // Open-front Hijab Hood Geometry Builder (wide clean face opening, zero clipping)
+      function createHijabHoodGeometry(radius, openAngleRad, scaleX, scaleY, scaleZ, backBulge) {
+        const geo = new THREE.SphereGeometry(radius, 48, 36, 0, Math.PI * 2, openAngleRad, Math.PI - openAngleRad);
+        geo.rotateX(Math.PI / 2);
+
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          let x = pos.getX(i);
+          let y = pos.getY(i);
+          let z = pos.getZ(i);
+
+          if (z < 0) {
+            const backFactor = Math.min(1.0, -z / radius);
+            z -= backBulge * backFactor * backFactor;
+            y += backBulge * 0.20 * backFactor;
+          }
+          if (z > 0.1 && y > 0.15) {
+            const centerFactor = Math.max(0, 1.0 - Math.abs(x) / (radius * 0.85));
+            y += 0.024 * centerFactor;
+            z += 0.014 * centerFactor;
+          }
+          pos.setXYZ(i, x * scaleX, y * scaleY, z * scaleZ);
+        }
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      // 1. Cream Undercap peeking neatly above the forehead
+      const undercapGeo = createHijabHoodGeometry(0.412, 0.96, 1.02, 1.01, 0.98, 0.03);
+      const undercapMesh = castMesh(undercapGeo, mats.undercapCream);
+      undercapMesh.position.set(0, headCenterY + 0.02, 0.015);
+      rig.head.add(undercapMesh);
+
+      // 2. Warm Chestnut-Brown Outer Hijab Hood framing the cheeks cleanly
+      const outerHijabGeo = createHijabHoodGeometry(0.452, 1.14, 1.04, 1.05, 1.04, 0.13);
+      const outerHijabMesh = castMesh(outerHijabGeo, mats.hijabChestnut);
+      outerHijabMesh.position.set(0, headCenterY + 0.032, -0.022);
+      rig.head.add(outerHijabMesh);
+
+      // Soft rolled front edge of the chestnut hijab
+      const outerRimPts = [];
+      for (let i = 0; i <= 36; i++) {
+        const a = -Math.PI * 0.82 + (i / 36) * (Math.PI * 1.64);
+        const rx = 0.422 * Math.sin(a);
+        const ry = 0.426 * Math.cos(a) + (Math.cos(a) > 0 ? 0.024 * Math.cos(a) : 0);
+        const rz = 0.155 + 0.06 * Math.cos(a);
+        outerRimPts.push(new THREE.Vector3(rx, ry, rz));
+      }
+      const outerRimMesh = castMesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outerRimPts), 44, 0.034, 12, false),
+        mats.hijabChestnut
+      );
+      outerRimMesh.position.set(0, headCenterY + 0.024, -0.005);
+      rig.head.add(outerRimMesh);
+
+      // -------------------------------------------------------------------------
+      // 4D. WIDE-CUFFED CREAM SLEEVES & SCULPTED 3D TAN HANDS
+      // -------------------------------------------------------------------------
+      function buildArm(side) {
+        const shoulder = new THREE.Group();
+        shoulder.position.set(side * 0.208, 0.03, 0.0);
+        rig.torso.add(shoulder);
+
+        shoulder.add(castMesh(new THREE.SphereGeometry(0.072, 20, 16), mats.dressCream));
+
+        const upperSleeve = castMesh(new THREE.CylinderGeometry(0.066, 0.072, 0.22, 20), mats.dressCream);
+        upperSleeve.position.set(0, -0.11, 0);
+        shoulder.add(upperSleeve);
+
+        const elbow = new THREE.Group();
+        elbow.position.set(0, -0.21, 0);
+        shoulder.add(elbow);
+
+        elbow.add(castMesh(new THREE.SphereGeometry(0.070, 18, 16), mats.dressCream));
+
+        const lowerSleeve = castMesh(new THREE.CylinderGeometry(0.068, 0.094, 0.22, 24), mats.dressCream);
+        lowerSleeve.position.set(0, -0.11, 0);
+        elbow.add(lowerSleeve);
+
+        const cuffInner = new THREE.Mesh(new THREE.CircleGeometry(0.088, 20), mats.dressShadow);
+        cuffInner.rotation.x = Math.PI / 2;
+        cuffInner.position.set(0, -0.218, 0);
+        elbow.add(cuffInner);
+
+        const hand = new THREE.Group();
+        hand.position.set(0, -0.22, 0);
+        elbow.add(hand);
+
+        const wrist = castMesh(new THREE.CylinderGeometry(0.035, 0.039, 0.05, 16), mats.skin);
+        wrist.position.set(0, -0.015, 0);
+        hand.add(wrist);
+
+        const palmGeo = new THREE.SphereGeometry(0.054, 20, 16);
+        palmGeo.scale(1.02, 1.05, 0.54);
+        const palm = castMesh(palmGeo, mats.skin);
+        palm.position.set(0, -0.066, 0);
+        hand.add(palm);
+
+        const fingerLengths = [0.056, 0.066, 0.060, 0.046];
+        for (let f = 0; f < 4; f++) {
+          const fx = -side * (0.035 - f * 0.023);
+          const fl = fingerLengths[f];
+          const fGroup = new THREE.Group();
+          fGroup.position.set(fx, -0.104, 0.002);
+          fGroup.rotation.z = -side * (0.09 - f * 0.06);
+
+          const fCyl = castMesh(new THREE.CylinderGeometry(0.011, 0.009, fl, 12), mats.skin);
+          fCyl.position.y = -fl * 0.45;
+          fGroup.add(fCyl);
+
+          const fTip = castMesh(new THREE.SphereGeometry(0.0094, 12, 10), mats.skin);
+          fTip.position.y = -fl * 0.92;
+          fGroup.add(fTip);
+
+          hand.add(fGroup);
+        }
+
+        const thumbGroup = new THREE.Group();
+        thumbGroup.position.set(-side * 0.050, -0.066, 0.012);
+        thumbGroup.rotation.z = -side * 0.60;
+        thumbGroup.rotation.x = 0.16;
+        const tCyl = castMesh(new THREE.CylinderGeometry(0.0125, 0.010, 0.046, 12), mats.skin);
+        tCyl.position.y = -0.023;
+        thumbGroup.add(tCyl);
+        const tTip = castMesh(new THREE.SphereGeometry(0.0102, 12, 10), mats.skin);
+        tTip.position.y = -0.046;
+        thumbGroup.add(tTip);
+        hand.add(thumbGroup);
+
+        return { shoulder, elbow, hand };
+      }
+
+      const leftArm = buildArm(-1);
+      const rightArm = buildArm(1);
+      rig.leftShoulder = leftArm.shoulder;
+      rig.leftElbow = leftArm.elbow;
+      rig.leftHand = leftArm.hand;
+      rig.rightShoulder = rightArm.shoulder;
+      rig.rightElbow = rightArm.elbow;
+      rig.rightHand = rightArm.hand;
+
+      // -------------------------------------------------------------------------
+      // 4E. CREAM LEGGINGS & MARY-JANE FLAT SHOES (Resting cleanly at y = 0)
+      // -------------------------------------------------------------------------
+      function buildLeg(side) {
+        const hip = new THREE.Group();
+        hip.position.set(side * 0.115, 0.24, 0.0);
+        rig.bodyRoot.add(hip);
+
+        const ankle = castMesh(new THREE.CylinderGeometry(0.050, 0.044, 0.20, 20), mats.dressCream);
+        ankle.position.set(0, -0.10, 0);
+        hip.add(ankle);
+
+        const shoeGroup = new THREE.Group();
+        shoeGroup.position.set(0, -0.205, 0.032);
+        hip.add(shoeGroup);
+
+        const shoeBodyGeo = new THREE.SphereGeometry(0.072, 24, 18);
+        shoeBodyGeo.scale(0.84, 0.48, 1.52);
+        shoeGroup.add(castMesh(shoeBodyGeo, mats.shoeCream));
+
+        const soleGeo = new THREE.CylinderGeometry(0.058, 0.060, 0.016, 20);
+        soleGeo.scale(1.0, 1.0, 1.75);
+        const sole = castMesh(soleGeo, mats.shoeSole);
+        sole.position.set(0, -0.026, 0);
+        shoeGroup.add(sole);
+
+        const strap = castMesh(new THREE.TorusGeometry(0.054, 0.008, 10, 20, Math.PI), mats.shoeCream);
+        strap.position.set(0, 0.006, 0.005);
+        shoeGroup.add(strap);
+
+        return hip;
+      }
+
+      rig.leftHip = buildLeg(-1);
+      rig.rightHip = buildLeg(1);
+
+      // =========================================================================
+      // 5. ANIMATION STATE & MAJOR HAND/BODY ACTIONS
+      // =========================================================================
+      const state = {
+        selectedAction: 'idle',
+        activeAction: 'idle',
+        uiVisible: true,
+
+        posX: 0,
+        posZ: 0,
+        rotY: 0,
+        targetRotY: 0,
+
+        isJumping: false,
+        jumpTime: 0,
+        jumpDuration: 0.72,
+        landingTimer: 0,
+        twirlAngle: 0,
+
+        mouseNDC: { x: 0, y: 0 },
+        lookSmooth: { x: 0, y: 0 },
+
+        keys: { up: false, down: false, left: false, right: false, shift: false },
+        joy: { active: false, x: 0, y: 0 }
+      };
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function lerpAngle(current, target, alpha) {
+        let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        return current + diff * alpha;
+      }
+
+      function triggerJump() {
+        if (!state.isJumping) {
+          state.isJumping = true;
+          state.jumpTime = 0;
+        }
+      }
+
+      function updateCharacterPose(t, dt) {
+        const pose = {
+          bodyY: 0,
+          bodyScaleY: 1,
+          bodyRotX: 0,
+          bodyRotY: 0,
+          bodyRotZ: 0,
+          torsoRotX: 0,
+          torsoRotY: 0,
+          torsoRotZ: 0,
+          dressRotX: 0,
+          dressRotZ: 0,
+          headRotX: 0,
+          headRotY: 0,
+          headRotZ: 0,
+          lShX: 0, lShY: 0, lShZ: -0.24,
+          lElX: -0.20, lElZ: 0,
+          lHandX: 0, lHandY: 0.45, lHandZ: 0,
+          rShX: 0, rShY: 0, rShZ: 0.24,
+          rElX: -0.20, rElZ: 0,
+          rHandX: 0, rHandY: -0.45, rHandZ: 0,
+          lHipX: 0, lHipZ: 0,
+          rHipX: 0, rHipZ: 0
+        };
+
+        const act = state.activeAction;
+
+        if (act === 'idle') {
+          // Normal relaxed standing pose with natural hands at her sides
+          const breath = Math.sin(t * 2.0);
+          pose.bodyY = breath * 0.008;
+          pose.torsoRotX = breath * 0.015;
+          pose.headRotZ = Math.sin(t * 1.1) * 0.032;
+          pose.lShZ = -0.24 - breath * 0.02;
+          pose.rShZ = 0.24 + breath * 0.02;
+          pose.lElX = -0.18;
+          pose.rElX = -0.18;
+          pose.lHandY = 0.45;
+          pose.rHandY = -0.45;
+
+        } else if (act === 'walk') {
+          const phase = t * 6.2;
+          const stride = Math.sin(phase);
+          const bounce = Math.abs(Math.cos(phase));
+          pose.bodyY = bounce * 0.036;
+          pose.torsoRotY = -stride * 0.12;
+          pose.torsoRotX = 0.04;
+          pose.dressRotZ = stride * 0.06;
+          pose.headRotZ = -stride * 0.035;
+
+          pose.lHipX = stride * 0.52;
+          pose.rHipX = -stride * 0.52;
+
+          pose.lShX = -stride * 0.48;
+          pose.lShZ = -0.25;
+          pose.lElX = -0.32 - Math.max(0, stride) * 0.22;
+          pose.lHandY = 0.42;
+
+          pose.rShX = stride * 0.48;
+          pose.rShZ = 0.25;
+          pose.rElX = -0.32 - Math.max(0, -stride) * 0.22;
+          pose.rHandY = -0.42;
+
+        } else if (act === 'handshake') {
+          // Friendly right-hand handshake extended forward with rhythmic vertical shake
+          const shake = Math.sin(t * 7.5);
+          pose.bodyY = Math.sin(t * 3.75) * 0.01;
+          pose.torsoRotX = 0.05;
+          pose.torsoRotY = 0.10;
+          pose.headRotX = 0.02 + shake * 0.025;
+          pose.headRotZ = -0.05;
+
+          // Extended right hand (character's right = -X side)
+          pose.lShX = -0.78 + shake * 0.08;
+          pose.lShZ = -0.16;
+          pose.lElX = -0.58 + shake * 0.16;
+          pose.lElZ = 0.12;
+          pose.lHandX = 0.14;
+          pose.lHandY = 1.45; // Palm vertical for natural handshake grip
+
+          // Other arm relaxed naturally at her side
+          pose.rShX = 0.04;
+          pose.rShZ = 0.25;
+          pose.rElX = -0.22;
+          pose.rHandY = -0.45;
+
+        } else if (act === 'dance') {
+          // Lively rhythmic dance with alternating arm grooves, hand waves, and body bounce
+          const beat = t * 5.8;
+          const sway = Math.sin(beat * 0.5);
+          pose.bodyY = Math.abs(Math.sin(beat)) * 0.055;
+          pose.torsoRotZ = sway * 0.10;
+          pose.torsoRotY = Math.cos(beat * 0.5) * 0.15;
+          pose.dressRotZ = -sway * 0.11;
+          pose.headRotZ = -sway * 0.11;
+          pose.headRotX = Math.sin(beat) * 0.045;
+
+          pose.lShX = -0.82 + Math.sin(beat) * 0.36;
+          pose.lShZ = -0.58 - Math.cos(beat * 0.5) * 0.30;
+          pose.lElX = -1.05 + Math.cos(beat) * 0.34;
+          pose.lElZ = 0.15;
+          pose.lHandY = 0.35;
+          pose.lHandZ = Math.sin(beat * 2.0) * 0.24;
+
+          pose.rShX = -0.82 - Math.sin(beat) * 0.36;
+          pose.rShZ = 0.58 - Math.cos(beat * 0.5) * 0.30;
+          pose.rElX = -1.05 - Math.cos(beat) * 0.34;
+          pose.rElZ = -0.15;
+          pose.rHandY = -0.35;
+          pose.rHandZ = -Math.sin(beat * 2.0) * 0.24;
+
+          pose.lHipX = Math.sin(beat) * 0.22;
+          pose.rHipX = -Math.sin(beat) * 0.22;
+
+        } else if (act === 'play') {
+          // Playful clapping & bouncy interactive hand gesture
+          const clap = (Math.sin(t * 7.6) + 1) * 0.5; // 0 = hands together, 1 = hands apart
+          const bounce = Math.abs(Math.sin(t * 3.8));
+          pose.bodyY = bounce * 0.048;
+          pose.torsoRotZ = Math.sin(t * 3.8) * 0.06;
+          pose.headRotZ = Math.sin(t * 3.8) * 0.09;
+          pose.headRotX = -0.03 + bounce * 0.03;
+
+          pose.lShX = -0.76;
+          pose.lShZ = -0.20 - clap * 0.28;
+          pose.lElX = -0.96;
+          pose.lElZ = 0.44 - clap * 0.40;
+          pose.lHandY = 1.15;
+          pose.lHandZ = -clap * 0.14;
+
+          pose.rShX = -0.76;
+          pose.rShZ = 0.20 + clap * 0.28;
+          pose.rElX = -0.96;
+          pose.rElZ = -0.44 + clap * 0.40;
+          pose.rHandY = -1.15;
+          pose.rHandZ = clap * 0.14;
+
+        } else if (act === 'hug') {
+          // Warm open-arms welcome transitioning smoothly into a cozy forward hug
+          const hugPhase = (Math.sin(t * 1.9 - Math.PI * 0.5) + 1) * 0.5;
+          const sway = Math.sin(t * 2.2) * 0.05;
+          pose.bodyY = Math.sin(t * 1.9) * 0.012;
+          pose.torsoRotX = lerp(-0.04, 0.09, hugPhase);
+          pose.torsoRotZ = sway;
+          pose.headRotZ = -0.08 + sway * 1.4;
+          pose.headRotX = lerp(-0.04, 0.06, hugPhase);
+
+          pose.lShX = lerp(-0.62, -1.06, hugPhase);
+          pose.lShZ = lerp(-0.82, -0.22, hugPhase);
+          pose.lElX = lerp(-0.26, -0.92, hugPhase);
+          pose.lElZ = lerp(-0.08, 0.46, hugPhase);
+          pose.lHandY = lerp(0.55, 1.15, hugPhase);
+
+          pose.rShX = lerp(-0.62, -1.06, hugPhase);
+          pose.rShZ = lerp(0.82, 0.22, hugPhase);
+          pose.rElX = lerp(-0.26, -0.92, hugPhase);
+          pose.rElZ = lerp(0.08, -0.46, hugPhase);
+          pose.rHandY = lerp(-0.55, -1.15, hugPhase);
+
+        } else if (act === 'greet') {
+          const sway = Math.sin(t * 2.4);
+          const wave = Math.sin(t * 5.2);
+          pose.bodyY = Math.abs(Math.sin(t * 2.4)) * 0.012;
+          pose.torsoRotZ = sway * 0.035;
+          pose.torsoRotY = sway * 0.05;
+          pose.headRotZ = -0.05 + sway * 0.04;
+          pose.headRotX = -0.03;
+
+          pose.lShX = -0.62;
+          pose.lShZ = -0.28;
+          pose.lElX = -1.48;
+          pose.lElZ = 0.22 + wave * 0.06;
+          pose.lHandY = 0.35;
+          pose.lHandZ = wave * 0.14;
+
+          pose.rShX = -0.66;
+          pose.rShZ = 0.32;
+          pose.rElX = -1.42;
+          pose.rElZ = -0.24 - wave * 0.08;
+          pose.rHandY = -0.35;
+          pose.rHandZ = -wave * 0.16;
+
+        } else if (act === 'run') {
+          const phase = t * 10.5;
+          const stride = Math.sin(phase);
+          const bounce = Math.abs(Math.cos(phase));
+          pose.bodyY = bounce * 0.075;
+          pose.bodyRotX = 0.15;
+          pose.torsoRotY = -stride * 0.20;
+          pose.dressRotZ = stride * 0.09;
+          pose.dressRotX = -0.08;
+          pose.headRotX = -0.14;
+
+          pose.lHipX = stride * 0.85;
+          pose.rHipX = -stride * 0.85;
+
+          pose.lShX = -stride * 0.85;
+          pose.lShZ = -0.28;
+          pose.lElX = -0.95;
+
+          pose.rShX = stride * 0.85;
+          pose.rShZ = 0.28;
+          pose.rElX = -0.95;
+
+        } else if (act === 'jump') {
+          const cycle = (t * 1.15) % 1.0;
+          if (cycle < 0.18) {
+            const c = Math.sin((cycle / 0.18) * Math.PI);
+            pose.bodyY = -0.06 * c;
+            pose.bodyScaleY = 1.0 - 0.07 * c;
+            pose.lShX = 0.25 * c;
+            pose.rShX = 0.25 * c;
+          } else if (cycle < 0.78) {
+            const p = (cycle - 0.18) / 0.60;
+            const arc = Math.sin(p * Math.PI);
+            pose.bodyY = arc * 0.56;
+            pose.bodyScaleY = 1.0 + 0.04 * arc;
+            pose.lShZ = -1.65 * arc - 0.22;
+            pose.rShZ = 1.65 * arc + 0.22;
+            pose.lElX = -0.45;
+            pose.rElX = -0.45;
+            pose.lHipX = -0.35 * arc;
+            pose.rHipX = 0.25 * arc;
+          } else {
+            const l = (cycle - 0.78) / 0.22;
+            const impact = Math.sin(l * Math.PI);
+            pose.bodyY = -0.055 * impact;
+            pose.bodyScaleY = 1.0 - 0.08 * impact;
+          }
+
+        } else if (act === 'twirl') {
+          state.twirlAngle += dt * 4.8;
+          pose.bodyRotY = state.twirlAngle;
+          pose.bodyY = Math.abs(Math.sin(t * 4.8)) * 0.045;
+          pose.dressRotZ = Math.sin(t * 4.8) * 0.08;
+          pose.lShZ = -1.25;
+          pose.rShZ = 1.25;
+          pose.lElX = -0.32;
+          pose.rElX = -0.32;
+          pose.headRotZ = 0.08;
+
+        } else if (act === 'cheer') {
+          const hop = Math.abs(Math.sin(t * 6.8));
+          const wave = Math.sin(t * 13.6);
+          pose.bodyY = hop * 0.14;
+          pose.torsoRotZ = Math.sin(t * 3.4) * 0.08;
+          pose.headRotX = -0.08;
+          pose.lShZ = -2.28 + wave * 0.12;
+          pose.rShZ = 2.28 - wave * 0.12;
+          pose.lElX = -0.25;
+          pose.rElX = -0.25;
+
+        } else if (act === 'sit') {
+          const breath = Math.sin(t * 2.0);
+          pose.bodyY = -0.15;
+          pose.torsoRotX = 0.08 + breath * 0.02;
+          pose.headRotZ = -0.06 + Math.sin(t * 1.2) * 0.03;
+          pose.dressRotX = -0.14;
+
+          pose.lHipX = -1.18;
+          pose.lHipZ = -0.22;
+          pose.rHipX = -1.18;
+          pose.rHipZ = 0.22;
+
+          pose.lShX = -0.42;
+          pose.lShZ = -0.12;
+          pose.lElX = -0.72;
+          pose.lElZ = 0.24;
+
+          pose.rShX = -0.42;
+          pose.rShZ = 0.12;
+          pose.rElX = -0.72;
+          pose.rElZ = -0.24;
+        }
+
+        if (state.isJumping) {
+          state.jumpTime += dt;
+          const p = state.jumpTime / state.jumpDuration;
+          if (p >= 1.0) {
+            state.isJumping = false;
+            state.landingTimer = 0.22;
+          } else {
+            const arc = Math.sin(p * Math.PI);
+            pose.bodyY += arc * 0.62;
+            pose.lShZ = lerp(pose.lShZ, -1.65, arc);
+            pose.rShZ = lerp(pose.rShZ, 1.65, arc);
+            pose.lHipX = lerp(pose.lHipX, -0.38, arc);
+            pose.rHipX = lerp(pose.rHipX, 0.22, arc);
+          }
+        }
+
+        if (state.landingTimer > 0) {
+          state.landingTimer = Math.max(0, state.landingTimer - dt);
+          const impact = Math.sin((state.landingTimer / 0.22) * Math.PI);
+          pose.bodyY -= 0.05 * impact;
+          pose.bodyScaleY -= 0.075 * impact;
+        }
+
+        pose.headRotY += state.lookSmooth.x * 0.24;
+        pose.headRotX += -state.lookSmooth.y * 0.15;
+
+        const k = Math.min(1, dt * 11.5);
+        rig.bodyRoot.position.y = lerp(rig.bodyRoot.position.y, pose.bodyY, k);
+        rig.bodyRoot.scale.y = lerp(rig.bodyRoot.scale.y, pose.bodyScaleY, k);
+        rig.bodyRoot.rotation.x = lerp(rig.bodyRoot.rotation.x, pose.bodyRotX, k);
+        rig.bodyRoot.rotation.z = lerp(rig.bodyRoot.rotation.z, pose.bodyRotZ, k);
+        if (act === 'twirl') {
+          rig.bodyRoot.rotation.y = pose.bodyRotY;
+        } else {
+          state.twirlAngle = 0;
+          rig.bodyRoot.rotation.y = lerpAngle(rig.bodyRoot.rotation.y, 0, k);
+        }
+
+        rig.torso.rotation.x = lerp(rig.torso.rotation.x, pose.torsoRotX, k);
+        rig.torso.rotation.y = lerp(rig.torso.rotation.y, pose.torsoRotY, k);
+        rig.torso.rotation.z = lerp(rig.torso.rotation.z, pose.torsoRotZ, k);
+
+        rig.dressGroup.rotation.x = lerp(rig.dressGroup.rotation.x, pose.dressRotX, k);
+        rig.dressGroup.rotation.z = lerp(rig.dressGroup.rotation.z, pose.dressRotZ, k);
+
+        rig.head.rotation.x = lerp(rig.head.rotation.x, pose.headRotX, k);
+        rig.head.rotation.y = lerp(rig.head.rotation.y, pose.headRotY, k);
+        rig.head.rotation.z = lerp(rig.head.rotation.z, pose.headRotZ, k);
+
+        rig.leftShoulder.rotation.x = lerp(rig.leftShoulder.rotation.x, pose.lShX, k);
+        rig.leftShoulder.rotation.y = lerp(rig.leftShoulder.rotation.y, pose.lShY, k);
+        rig.leftShoulder.rotation.z = lerp(rig.leftShoulder.rotation.z, pose.lShZ, k);
+        rig.leftElbow.rotation.x = lerp(rig.leftElbow.rotation.x, pose.lElX, k);
+        rig.leftElbow.rotation.z = lerp(rig.leftElbow.rotation.z, pose.lElZ, k);
+        rig.leftHand.rotation.x = lerp(rig.leftHand.rotation.x, pose.lHandX, k);
+        rig.leftHand.rotation.y = lerp(rig.leftHand.rotation.y, pose.lHandY, k);
+        rig.leftHand.rotation.z = lerp(rig.leftHand.rotation.z, pose.lHandZ, k);
+
+        rig.rightShoulder.rotation.x = lerp(rig.rightShoulder.rotation.x, pose.rShX, k);
+        rig.rightShoulder.rotation.y = lerp(rig.rightShoulder.rotation.y, pose.rShY, k);
+        rig.rightShoulder.rotation.z = lerp(rig.rightShoulder.rotation.z, pose.rShZ, k);
+        rig.rightElbow.rotation.x = lerp(rig.rightElbow.rotation.x, pose.rElX, k);
+        rig.rightElbow.rotation.z = lerp(rig.rightElbow.rotation.z, pose.rElZ, k);
+        rig.rightHand.rotation.x = lerp(rig.rightHand.rotation.x, pose.rHandX, k);
+        rig.rightHand.rotation.y = lerp(rig.rightHand.rotation.y, pose.rHandY, k);
+        rig.rightHand.rotation.z = lerp(rig.rightHand.rotation.z, pose.rHandZ, k);
+
+        rig.leftHip.rotation.x = lerp(rig.leftHip.rotation.x, pose.lHipX, k);
+        rig.leftHip.rotation.z = lerp(rig.leftHip.rotation.z, pose.lHipZ, k);
+        rig.rightHip.rotation.x = lerp(rig.rightHip.rotation.x, pose.rHipX, k);
+        rig.rightHip.rotation.z = lerp(rig.rightHip.rotation.z, pose.rHipZ, k);
+
+        // Gentle secondary cloth sway on the hijab back tail
+        rig.hijabTail.rotation.x = 0.06 + Math.max(0, pose.bodyRotX) * 0.7 + Math.sin(t * 2.6) * 0.03;
+        rig.hijabTail.rotation.z = Math.sin(t * 2.1) * 0.035;
+      }
+
+      // =========================================================================
+      // 6. CAMERA ORBIT, PINCH ZOOM & RESET VIEW
+      // =========================================================================
+      const camState = {
+        theta: 0.36,
+        phi: 1.44,
+        radius: 4.35,
+        targetTheta: 0.36,
+        targetPhi: 1.44,
+        targetRadius: 4.35,
+        lookOffsetY: 1.04,
+        currentTarget: new THREE.Vector3(0, 1.04, 0),
+        isDragging: false,
+        dragPointerId: null,
+        prevX: 0,
+        prevY: 0,
+        pinchDist: null
+      };
+
+      function resetCameraAndPosition() {
+        state.posX = 0;
+        state.posZ = 0;
+        state.targetRotY = 0;
+        camState.targetTheta = 0.36;
+        camState.targetPhi = 1.44;
+        camState.targetRadius = 4.35;
+      }
+
+      function updateCamera(dt) {
+        const k = Math.min(1, dt * 8.5);
+        camState.theta += (camState.targetTheta - camState.theta) * k;
+        camState.phi += (camState.targetPhi - camState.phi) * k;
+        camState.radius += (camState.targetRadius - camState.radius) * k;
+
+        const desiredTarget = new THREE.Vector3(state.posX, camState.lookOffsetY, state.posZ);
+        camState.currentTarget.lerp(desiredTarget, k);
+
+        const sinPhi = Math.sin(camState.phi);
+        const cx = camState.currentTarget.x + camState.radius * sinPhi * Math.sin(camState.theta);
+        const cy = camState.currentTarget.y + camState.radius * Math.cos(camState.phi);
+        const cz = camState.currentTarget.z + camState.radius * sinPhi * Math.cos(camState.theta);
+
+        camera.position.set(cx, Math.max(0.25, cy), cz);
+        camera.lookAt(camState.currentTarget);
+      }
+
+      container.addEventListener('pointerdown', (e) => {
+        if (e.target !== renderer.domElement) return;
+        camState.isDragging = true;
+        camState.dragPointerId = e.pointerId;
+        camState.prevX = e.clientX;
+        camState.prevY = e.clientY;
+        container.setPointerCapture(e.pointerId);
+      });
+
+      container.addEventListener('pointermove', (e) => {
+        state.mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+        state.mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+        if (!camState.isDragging || e.pointerId !== camState.dragPointerId) return;
+        const dx = e.clientX - camState.prevX;
+        const dy = e.clientY - camState.prevY;
+        camState.prevX = e.clientX;
+        camState.prevY = e.clientY;
+
+        camState.targetTheta -= dx * 0.007;
+        camState.targetPhi = Math.max(0.42, Math.min(1.75, camState.targetPhi - dy * 0.006));
+      });
+
+      function endCanvasDrag(e) {
+        if (e.pointerId === camState.dragPointerId) {
+          camState.isDragging = false;
+          camState.dragPointerId = null;
+          try { container.releasePointerCapture(e.pointerId); } catch (err) {}
+        }
+      }
+      container.addEventListener('pointerup', endCanvasDrag);
+      container.addEventListener('pointercancel', endCanvasDrag);
+
+      container.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        camState.targetRadius = Math.max(1.8, Math.min(9.2, camState.targetRadius + e.deltaY * 0.0035));
+      }, { passive: false });
+
+      container.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          camState.isDragging = false;
+          camState.pinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+        }
+      }, { passive: true });
+
+      container.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && camState.pinchDist) {
+          const dist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          const ratio = camState.pinchDist / Math.max(dist, 10);
+          camState.targetRadius = Math.max(1.8, Math.min(9.2, camState.targetRadius * (0.85 + 0.15 * ratio)));
+          camState.pinchDist = dist;
+        }
+      }, { passive: true });
+
+      container.addEventListener('touchend', () => {
+        camState.pinchDist = null;
+      }, { passive: true });
+
+      // =========================================================================
+      // 7. PC KEYBOARD & MOBILE VIRTUAL JOYSTICK MOTION CONTROLS
+      // =========================================================================
+      window.addEventListener('keydown', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'w' || e.key === 'ArrowUp') state.keys.up = true;
+        if (k === 's' || e.key === 'ArrowDown') state.keys.down = true;
+        if (k === 'a' || e.key === 'ArrowLeft') state.keys.left = true;
+        if (k === 'd' || e.key === 'ArrowRight') state.keys.right = true;
+        if (e.key === 'Shift') state.keys.shift = true;
+        if (e.key === ' ') {
+          e.preventDefault();
+          triggerJump();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'w' || e.key === 'ArrowUp') state.keys.up = false;
+        if (k === 's' || e.key === 'ArrowDown') state.keys.down = false;
+        if (k === 'a' || e.key === 'ArrowLeft') state.keys.left = false;
+        if (k === 'd' || e.key === 'ArrowRight') state.keys.right = false;
+        if (e.key === 'Shift') state.keys.shift = false;
+      });
+
+      const joyBase = document.getElementById('joystick-base');
+      const joyKnob = document.getElementById('joystick-knob');
+      let joyPointerId = null;
+
+      function updateJoystickFromPointer(clientX, clientY) {
+        const rect = joyBase.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const maxR = rect.width * 0.36;
+
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+
+        joyKnob.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+        state.joy.x = dx / maxR;
+        state.joy.y = dy / maxR;
+      }
+
+      joyBase.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        joyPointerId = e.pointerId;
+        state.joy.active = true;
+        joyBase.setPointerCapture(e.pointerId);
+        updateJoystickFromPointer(e.clientX, e.clientY);
+      });
+
+      joyBase.addEventListener('pointermove', (e) => {
+        if (!state.joy.active || e.pointerId !== joyPointerId) return;
+        e.stopPropagation();
+        updateJoystickFromPointer(e.clientX, e.clientY);
+      });
+
+      function resetJoystick(e) {
+        if (e.pointerId !== joyPointerId) return;
+        state.joy.active = false;
+        state.joy.x = 0;
+        state.joy.y = 0;
+        joyPointerId = null;
+        joyKnob.style.transform = 'translate3d(0px, 0px, 0)';
+        try { joyBase.releasePointerCapture(e.pointerId); } catch (err) {}
+      }
+      joyBase.addEventListener('pointerup', resetJoystick);
+      joyBase.addEventListener('pointercancel', resetJoystick);
+
+      document.getElementById('btn-mobile-jump').addEventListener('click', (e) => {
+        e.stopPropagation();
+        triggerJump();
+      });
+
+      function updateMovement(dt) {
+        let inputX = 0;
+        let inputZ = 0;
+
+        if (state.keys.up) inputZ -= 1;
+        if (state.keys.down) inputZ += 1;
+        if (state.keys.left) inputX -= 1;
+        if (state.keys.right) inputX += 1;
+
+        if (state.joy.active && Math.hypot(state.joy.x, state.joy.y) > 0.12) {
+          inputX = state.joy.x;
+          inputZ = state.joy.y;
+        }
+
+        const mag = Math.hypot(inputX, inputZ);
+        if (mag > 0.08) {
+          const normX = inputX / Math.max(1, mag);
+          const normZ = inputZ / Math.max(1, mag);
+
+          const sinT = Math.sin(camState.theta);
+          const cosT = Math.cos(camState.theta);
+          const worldDx = normX * cosT + normZ * sinT;
+          const worldDz = -normX * sinT + normZ * cosT;
+
+          const isRunning = state.keys.shift || (state.joy.active && mag > 0.85);
+          const moveSpeed = isRunning ? 3.4 : 1.8;
+
+          state.posX += worldDx * moveSpeed * dt;
+          state.posZ += worldDz * moveSpeed * dt;
+
+          const maxRadius = 9.5;
+          const curR = Math.hypot(state.posX, state.posZ);
+          if (curR > maxRadius) {
+            state.posX = (state.posX / curR) * maxRadius;
+            state.posZ = (state.posZ / curR) * maxRadius;
+          }
+
+          state.targetRotY = Math.atan2(worldDx, worldDz);
+          state.activeAction = isRunning ? 'run' : 'walk';
+        } else {
+          state.activeAction = state.selectedAction;
+        }
+
+        state.rotY = lerpAngle(state.rotY, state.targetRotY, Math.min(1, dt * 10));
+        charRoot.position.set(state.posX, 0, state.posZ);
+        charRoot.rotation.y = state.rotY;
+        markerRing.position.set(state.posX, 0.003, state.posZ);
+      }
+
+      // =========================================================================
+      // 8. UI CONTROLS WIRING
+      // =========================================================================
+      document.querySelectorAll('.action-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedAction = btn.dataset.action;
+          document.querySelectorAll('.action-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        });
+      });
+
+      document.getElementById('btn-reset-cam').addEventListener('click', resetCameraAndPosition);
+
+      const hudTop = document.getElementById('hud-top');
+      const hudBottom = document.getElementById('hud-bottom');
+      const joyZone = document.getElementById('joystick-zone');
+      const btnShowUi = document.getElementById('btn-show-ui');
+
+      function setUiVisibility(visible) {
+        state.uiVisible = visible;
+        hudTop.classList.toggle('opacity-0', !visible);
+        hudTop.classList.toggle('pointer-events-none', !visible);
+        hudBottom.classList.toggle('opacity-0', !visible);
+        hudBottom.classList.toggle('pointer-events-none', !visible);
+        joyZone.classList.toggle('opacity-0', !visible);
+        joyZone.classList.toggle('pointer-events-none', !visible);
+        btnShowUi.classList.toggle('hidden', visible);
+      }
+
+      document.getElementById('btn-hide-ui').addEventListener('click', () => setUiVisibility(false));
+      btnShowUi.addEventListener('click', () => setUiVisibility(true));
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // =========================================================================
+      // 9. MAIN 60 FPS ANIMATION LOOP
+      // =========================================================================
+      let lastTime = performance.now() * 0.001;
+
+      function animate() {
+        requestAnimationFrame(animate);
+
+        const now = performance.now() * 0.001;
+        const dt = Math.min(0.05, now - lastTime);
+        lastTime = now;
+
+        state.lookSmooth.x += (state.mouseNDC.x - state.lookSmooth.x) * Math.min(1, dt * 6.5);
+        state.lookSmooth.y += (state.mouseNDC.y - state.lookSmooth.y) * Math.min(1, dt * 6.5);
+
+        updateMovement(dt);
+        updateCharacterPose(now, dt);
+        updateCamera(dt);
+
+        renderer.render(scene, camera);
+      }
+
+      window.onload = function () {
+        animate();
+      };
+    })();
+  </script>
+</body>
+</html>

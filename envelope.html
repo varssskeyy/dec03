@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Floral Envelope &amp; Butterfly — Smooth Reveal</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #14070b;
+      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #fbf5f2;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Ambient blurred color-reactive cinema backdrop */
+    #ambient-canvas {
+      position: fixed;
+      inset: -8%;
+      width: 116%;
+      height: 116%;
+      object-fit: cover;
+      filter: blur(52px) saturate(1.25) brightness(0.48);
+      transform: scale(1.08);
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    /* Soft vignette over ambient backdrop */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at 50% 48%, rgba(20, 7, 11, 0.05) 35%, rgba(10, 4, 7, 0.72) 100%);
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    /* Main centered portrait stage */
+    #stage-wrap {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px 14px 96px;
+    }
+
+    #frame-card {
+      position: relative;
+      height: min(calc(100vh - 118px), calc(92vw * 1024 / 576));
+      width: min(92vw, calc((100vh - 118px) * 576 / 1024));
+      max-height: 94vh;
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow:
+        0 28px 80px rgba(0, 0, 0, 0.65),
+        0 0 0 1px rgba(255, 232, 224, 0.14);
+      background: #230a11;
+      cursor: pointer;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), height 0.3s ease, width 0.3s ease;
+    }
+
+    body.ui-hidden #stage-wrap {
+      padding: 16px;
+    }
+    body.ui-hidden #frame-card {
+      height: min(94vh, calc(94vw * 1024 / 576));
+      width: min(94vw, calc(94vh * 576 / 1024));
+    }
+
+    #player-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Loading overlay */
+    #loader {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: rgba(24, 8, 13, 0.88);
+      backdrop-filter: blur(10px);
+      z-index: 5;
+      transition: opacity 0.45s ease;
+    }
+    #loader.done {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .loader-label {
+      font-size: 13px;
+      letter-spacing: 0.05em;
+      color: rgba(255, 236, 230, 0.88);
+    }
+    .loader-track {
+      width: 150px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+    #loader-fill {
+      width: 0%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #d79a8b, #f9e6d2);
+      transition: width 0.12s ease;
+    }
+
+    /* Top-right toggle UI pill */
+    #top-right {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 20;
+      display: flex;
+      gap: 8px;
+    }
+    .pill-btn {
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 232, 224, 0.20);
+      background: rgba(24, 9, 14, 0.56);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: #faece7;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+    }
+    .pill-btn:hover {
+      background: rgba(66, 24, 36, 0.78);
+      border-color: rgba(255, 232, 224, 0.42);
+      transform: translateY(-1px);
+    }
+
+    /* Bottom glass playback controls */
+    #controls-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      z-index: 15;
+      width: min(94vw, 520px);
+      padding: 11px 16px;
+      border-radius: 20px;
+      background: rgba(22, 8, 13, 0.68);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 230, 222, 0.18);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.48);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    body.ui-hidden #controls-bar {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-50%) translateY(16px);
+    }
+
+    .scrubber-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    #scrubber {
+      flex: 1;
+      accent-color: #f3d2be;
+      height: 5px;
+      cursor: pointer;
+    }
+    #frame-readout {
+      min-width: 48px;
+      text-align: right;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: rgba(255, 232, 222, 0.78);
+    }
+
+    .actions-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ctrl-btn {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 230, 220, 0.18);
+      background: rgba(255, 255, 255, 0.06);
+      color: rgba(255, 240, 234, 0.90);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .ctrl-btn:hover {
+      background: rgba(255, 220, 208, 0.16);
+      border-color: rgba(255, 230, 220, 0.40);
+    }
+    .ctrl-btn.active {
+      background: linear-gradient(135deg, rgba(214, 132, 138, 0.44), rgba(244, 210, 178, 0.36));
+      border-color: rgba(255, 234, 218, 0.65);
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="ambient-canvas" width="144" height="256"></canvas>
+  <div class="vignette"></div>
+
+  <div id="top-right">
+    <button id="btn-toggle-ui" class="pill-btn" type="button">Hide UI</button>
+  </div>
+
+  <main id="stage-wrap">
+    <div id="frame-card" title="Click to Play / Pause">
+      <canvas id="player-canvas"></canvas>
+      <div id="loader">
+        <div class="loader-label">Preparing smooth sequence…</div>
+        <div class="loader-track"><div id="loader-fill"></div></div>
+      </div>
+    </div>
+  </main>
+
+  <section id="controls-bar" aria-label="Playback controls">
+    <div class="scrubber-row">
+      <input id="scrubber" type="range" min="0" max="16" step="0.01" value="0" aria-label="Sequence progress" />
+      <span id="frame-readout">01 / 17</span>
+    </div>
+    <div class="actions-row">
+      <div class="btn-group">
+        <button id="btn-play" class="ctrl-btn active" type="button">⏸ Pause</button>
+        <button id="btn-restart" class="ctrl-btn" type="button">↺ Replay</button>
+      </div>
+      <div class="btn-group">
+        <button class="ctrl-btn mode-btn active" data-mode="pingpong" type="button">Ping-Pong</button>
+        <button class="ctrl-btn mode-btn" data-mode="loop" type="button">Loop</button>
+        <button class="ctrl-btn mode-btn" data-mode="once" type="button">Once</button>
+      </div>
+      <div class="btn-group">
+        <button id="btn-speed" class="ctrl-btn" type="button">1.0×</button>
+        <button id="btn-blend" class="ctrl-btn active" type="button">Smooth Blend</button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      const FRAME_COUNT = 17;
+      const IMAGE_PATHS = Array.from({ length: FRAME_COUNT }, (_, i) => {
+        const num = String(i + 1).padStart(3, '0');
+        return `./images/frame_${num}.jpg`;
+      });
+
+      const canvas = document.getElementById('player-canvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const ambientCanvas = document.getElementById('ambient-canvas');
+      const ambientCtx = ambientCanvas.getContext('2d', { alpha: false });
+
+      const frameCard = document.getElementById('frame-card');
+      const loader = document.getElementById('loader');
+      const loaderFill = document.getElementById('loader-fill');
+      const scrubber = document.getElementById('scrubber');
+      const frameReadout = document.getElementById('frame-readout');
+      const btnPlay = document.getElementById('btn-play');
+      const btnRestart = document.getElementById('btn-restart');
+      const btnSpeed = document.getElementById('btn-speed');
+      const btnBlend = document.getElementById('btn-blend');
+      const btnToggleUi = document.getElementById('btn-toggle-ui');
+      const modeButtons = Array.from(document.querySelectorAll('.mode-btn'));
+
+      const SPEEDS = [0.5, 1.0, 1.5, 2.0];
+
+      const state = {
+        images: [],
+        ready: false,
+        playing: true,
+        mode: 'pingpong', // 'pingpong' | 'loop' | 'once'
+        direction: 1,
+        pos: 0,           // continuous fractional frame [0 .. FRAME_COUNT - 1]
+        holdTimer: 0,     // brief graceful pause on closed/revealed endpoints
+        speedIdx: 1,      // index into SPEEDS (1.0x)
+        smoothBlend: true,
+        baseFps: 8.5,     // natural pacing across 17 frames (~2.0s reveal)
+        uiHidden: false,
+        draggingScrubber: false
+      };
+
+      function cosineSmooth(t) {
+        return 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, t)));
+      }
+
+      function resizeCanvas() {
+        const rect = frameCard.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(1, Math.round(rect.width * dpr));
+        const h = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+      }
+
+      function preloadImages() {
+        let loaded = 0;
+        const promises = IMAGE_PATHS.map((src, idx) => new Promise((resolve) => {
+          const img = new Image();
+          img.onload = async () => {
+            if (img.decode) {
+              try { await img.decode(); } catch (_) {}
+            }
+            loaded += 1;
+            loaderFill.style.width = `${Math.round((loaded / FRAME_COUNT) * 100)}%`;
+            resolve(img);
+          };
+          img.onerror = () => {
+            loaded += 1;
+            loaderFill.style.width = `${Math.round((loaded / FRAME_COUNT) * 100)}%`;
+            resolve(null);
+          };
+          img.src = src;
+          state.images[idx] = img;
+        }));
+
+        return Promise.all(promises).then(() => {
+          state.ready = state.images.some(Boolean);
+          loader.classList.add('done');
+          resizeCanvas();
+          renderFrame(state.pos);
+        });
+      }
+
+      function drawImageCover(targetCtx, img, w, h, zoom = 1.0, alpha = 1.0) {
+        if (!img || !img.naturalWidth) return;
+        const imgAspect = img.naturalWidth / img.naturalHeight;
+        const boxAspect = w / h;
+
+        let drawW = w;
+        let drawH = h;
+        if (imgAspect > boxAspect) {
+          drawH = h;
+          drawW = h * imgAspect;
+        } else {
+          drawW = w;
+          drawH = w / imgAspect;
+        }
+
+        drawW *= zoom;
+        drawH *= zoom;
+        const dx = (w - drawW) * 0.5;
+        const dy = (h - drawH) * 0.5;
+
+        targetCtx.globalAlpha = alpha;
+        targetCtx.drawImage(img, dx, dy, drawW, drawH);
+      }
+
+      function renderFrame(pos) {
+        if (!state.ready) return;
+        resizeCanvas();
+
+        const maxIdx = FRAME_COUNT - 1;
+        const clamped = Math.max(0, Math.min(maxIdx, pos));
+        const i0 = Math.floor(clamped);
+        const i1 = Math.min(maxIdx, i0 + 1);
+        const frac = clamped - i0;
+
+        const img0 = state.images[i0];
+        const img1 = state.images[i1];
+
+        const w = canvas.width;
+        const h = canvas.height;
+
+        // Subtle cinematic push-in as the floral envelope opens to reveal the butterfly
+        const progressNorm = clamped / maxIdx;
+        const subtleZoom = 1.0 + Math.sin(progressNorm * Math.PI * 0.5) * 0.025;
+
+        ctx.save();
+        ctx.globalAlpha = 1.0;
+        ctx.clearRect(0, 0, w, h);
+
+        if (state.smoothBlend && i1 !== i0 && frac > 0.0001) {
+          drawImageCover(ctx, img0, w, h, subtleZoom, 1.0);
+          drawImageCover(ctx, img1, w, h, subtleZoom, cosineSmooth(frac));
+        } else {
+          const snapImg = frac >= 0.5 ? img1 : img0;
+          drawImageCover(ctx, snapImg, w, h, subtleZoom, 1.0);
+        }
+        ctx.restore();
+
+        // Sync blurred ambient aura
+        const aw = ambientCanvas.width;
+        const ah = ambientCanvas.height;
+        ambientCtx.save();
+        ambientCtx.globalAlpha = 1.0;
+        drawImageCover(ambientCtx, img0, aw, ah, 1.05, 1.0);
+        if (state.smoothBlend && i1 !== i0 && frac > 0.0001) {
+          drawImageCover(ambientCtx, img1, aw, ah, 1.05, cosineSmooth(frac));
+        }
+        ambientCtx.restore();
+
+        // Update UI scrubber & readout
+        if (!state.draggingScrubber) {
+          scrubber.value = clamped.toFixed(2);
+        }
+        const displayNum = String(Math.round(clamped) + 1).padStart(2, '0');
+        frameReadout.textContent = `${displayNum} / ${FRAME_COUNT}`;
+      }
+
+      function updatePlayButton() {
+        btnPlay.textContent = state.playing ? '⏸ Pause' : '▶ Play';
+        btnPlay.classList.toggle('active', state.playing);
+      }
+
+      function togglePlay() {
+        if (!state.playing && state.mode === 'once' && state.pos >= FRAME_COUNT - 1.01) {
+          state.pos = 0;
+          state.direction = 1;
+          state.holdTimer = 0;
+        }
+        state.playing = !state.playing;
+        updatePlayButton();
+      }
+
+      function restartSequence() {
+        state.pos = 0;
+        state.direction = 1;
+        state.holdTimer = 0.22;
+        state.playing = true;
+        updatePlayButton();
+        renderFrame(state.pos);
+      }
+
+      // Controls wiring
+      btnPlay.addEventListener('click', (e) => { e.stopPropagation(); togglePlay(); });
+      btnRestart.addEventListener('click', (e) => { e.stopPropagation(); restartSequence(); });
+      frameCard.addEventListener('click', togglePlay);
+
+      modeButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.mode = btn.dataset.mode;
+          state.holdTimer = 0;
+          if (state.mode !== 'pingpong') state.direction = 1;
+          modeButtons.forEach((b) => b.classList.toggle('active', b === btn));
+        });
+      });
+
+      btnSpeed.addEventListener('click', () => {
+        state.speedIdx = (state.speedIdx + 1) % SPEEDS.length;
+        btnSpeed.textContent = `${SPEEDS[state.speedIdx].toFixed(1)}×`;
+      });
+
+      btnBlend.addEventListener('click', () => {
+        state.smoothBlend = !state.smoothBlend;
+        btnBlend.classList.toggle('active', state.smoothBlend);
+        btnBlend.textContent = state.smoothBlend ? 'Smooth Blend' : 'Crisp Frames';
+        renderFrame(state.pos);
+      });
+
+      btnToggleUi.addEventListener('click', () => {
+        state.uiHidden = !state.uiHidden;
+        document.body.classList.toggle('ui-hidden', state.uiHidden);
+        btnToggleUi.textContent = state.uiHidden ? 'Show UI' : 'Hide UI';
+        setTimeout(resizeCanvas, 50);
+      });
+
+      scrubber.addEventListener('pointerdown', () => { state.draggingScrubber = true; });
+      scrubber.addEventListener('input', () => {
+        state.pos = parseFloat(scrubber.value) || 0;
+        state.holdTimer = 0;
+        renderFrame(state.pos);
+      });
+      window.addEventListener('pointerup', () => { state.draggingScrubber = false; });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlay();
+        } else if (e.key === 'ArrowRight') {
+          state.playing = false;
+          updatePlayButton();
+          state.pos = Math.min(FRAME_COUNT - 1, state.pos + 0.5);
+          renderFrame(state.pos);
+        } else if (e.key === 'ArrowLeft') {
+          state.playing = false;
+          updatePlayButton();
+          state.pos = Math.max(0, state.pos - 0.5);
+          renderFrame(state.pos);
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        resizeCanvas();
+        renderFrame(state.pos);
+      });
+
+      // Main 60 FPS animation loop
+      let lastTime = performance.now() * 0.001;
+      function tick() {
+        requestAnimationFrame(tick);
+        const now = performance.now() * 0.001;
+        const dt = Math.min(0.05, Math.max(0.001, now - lastTime));
+        lastTime = now;
+
+        if (!state.ready || !state.playing || state.draggingScrubber) return;
+
+        if (state.holdTimer > 0) {
+          state.holdTimer = Math.max(0, state.holdTimer - dt);
+          renderFrame(state.pos);
+          return;
+        }
+
+        const speed = SPEEDS[state.speedIdx];
+        const maxIdx = FRAME_COUNT - 1;
+
+        // Smooth ease-in-out pacing factor so opening/closing feels organic rather than linear
+        const u = state.pos / maxIdx;
+        const curveWeight = 0.72 + 0.56 * Math.sin(u * Math.PI);
+        state.pos += state.direction * state.baseFps * speed * curveWeight * dt;
+
+        if (state.pos >= maxIdx) {
+          state.pos = maxIdx;
+          if (state.mode === 'pingpong') {
+            state.direction = -1;
+            state.holdTimer = 1.15; // Pause gently on the revealed butterfly
+          } else if (state.mode === 'loop') {
+            state.pos = 0;
+            state.holdTimer = 0.45;
+          } else {
+            state.playing = false;
+            updatePlayButton();
+          }
+        } else if (state.pos <= 0) {
+          state.pos = 0;
+          if (state.mode === 'pingpong') {
+            state.direction = 1;
+            state.holdTimer = 0.55; // Brief pause on sealed floral cover
+          }
+        }
+
+        renderFrame(state.pos);
+      }
+
+      preloadImages();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

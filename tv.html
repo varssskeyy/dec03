@@ -1,0 +1,1625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Girl Watching Space Meteor on TV — 3D Living Room</title>
+  <!-- Tailwind CSS for minimalist responsive UI -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #0d0c12;
+      color: #f4eee6;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="antialiased">
+
+  <!-- Full-Screen 3D Viewport (Locked Scene Only, No UI or Scroll) -->
+  <div id="canvas-container" aria-label="3D Living Room: Girl Watching Space Meteor on TV"></div>
+
+  <!-- Fallback Error Overlay -->
+  <div id="error-overlay" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-6 text-center">
+    <div class="max-w-md rounded-2xl border border-white/15 bg-zinc-900 p-6">
+      <h2 class="mb-2 text-lg font-semibold text-orange-400">WebGL Unavailable</h2>
+      <p id="error-message" class="text-sm text-zinc-300">Unable to initialize the 3D scene.</p>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 0. FAST DETERMINISTIC 3D NOISE HELPERS (For Earth, Asteroid & Wood)
+      // =========================================================================
+      function fastHash3(ix, iy, iz) {
+        let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(iz, 1274126177);
+        n = (n ^ (n >>> 13)) * 1274126177;
+        return ((n ^ (n >>> 16)) >>> 0) / 4294967295.0;
+      }
+
+      function valueNoise3D(x, y, z) {
+        const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+        const fx = x - ix, fy = y - iy, fz = z - iz;
+        const ux = fx * fx * (3.0 - 2.0 * fx);
+        const uy = fy * fy * (3.0 - 2.0 * fy);
+        const uz = fz * fz * (3.0 - 2.0 * fz);
+
+        const n000 = fastHash3(ix, iy, iz);
+        const n100 = fastHash3(ix + 1, iy, iz);
+        const n010 = fastHash3(ix, iy + 1, iz);
+        const n110 = fastHash3(ix + 1, iy + 1, iz);
+        const n001 = fastHash3(ix, iy, iz + 1);
+        const n101 = fastHash3(ix + 1, iy, iz + 1);
+        const n011 = fastHash3(ix, iy + 1, iz + 1);
+        const n111 = fastHash3(ix + 1, iy + 1, iz + 1);
+
+        const nx00 = n000 + (n100 - n000) * ux;
+        const nx10 = n010 + (n110 - n010) * ux;
+        const nx01 = n001 + (n101 - n001) * ux;
+        const nx11 = n011 + (n111 - n011) * ux;
+
+        const nxy0 = nx00 + (nx10 - nx00) * uy;
+        const nxy1 = nx01 + (nx11 - nx01) * uy;
+
+        return nxy0 + (nxy1 - nxy0) * uz;
+      }
+
+      function fbm3D(x, y, z, octaves) {
+        let value = 0.0, amp = 0.5, freq = 1.0;
+        for (let i = 0; i < octaves; i++) {
+          value += amp * valueNoise3D(x * freq, y * freq, z * freq);
+          freq *= 2.05;
+          amp *= 0.5;
+        }
+        return value;
+      }
+
+      function ridgedNoise3D(x, y, z, octaves) {
+        let value = 0.0, amp = 0.5, freq = 1.0;
+        for (let i = 0; i < octaves; i++) {
+          const n = 1.0 - Math.abs(valueNoise3D(x * freq, y * freq, z * freq) * 2.0 - 1.0);
+          value += amp * n * n;
+          freq *= 2.1;
+          amp *= 0.5;
+        }
+        return value;
+      }
+
+      function createRadialGlowTexture(stops) {
+        const size = 256;
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext('2d');
+        const half = size / 2;
+        const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+        for (let i = 0; i < stops.length; i++) {
+          grad.addColorStop(stops[i][0], stops[i][1]);
+        }
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        const tex = new THREE.CanvasTexture(c);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      // =========================================================================
+      // 1. MAIN RENDERER, LIVING ROOM SCENE & LIGHTING
+      // =========================================================================
+      let renderer, scene, camera;
+      const container = document.getElementById('canvas-container');
+
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          powerPreference: 'high-performance'
+        });
+      } catch (err) {
+        document.getElementById('error-overlay').classList.remove('hidden');
+        document.getElementById('error-message').textContent = err.message || 'WebGL failed to start.';
+        return;
+      }
+
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.02;
+      container.appendChild(renderer.domElement);
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0b0a10);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.08, 100);
+
+      // Subtle warm evening indoor environment map for sunglasses reflections
+      function createEveningRoomEnvMap() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, 256);
+        g.addColorStop(0.0, '#2e2438');
+        g.addColorStop(0.45, '#594235');
+        g.addColorStop(0.55, '#2b2019');
+        g.addColorStop(1.0, '#141016');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 512, 256);
+
+        // Warm lamp reflection spot
+        ctx.fillStyle = '#ffd296';
+        ctx.beginPath();
+        ctx.arc(110, 90, 32, 0, Math.PI * 2);
+        ctx.fill();
+
+        // TV screen reflection rectangle (blue + meteor orange)
+        const tvGrad = ctx.createLinearGradient(280, 90, 410, 155);
+        tvGrad.addColorStop(0, '#4ea6ff');
+        tvGrad.addColorStop(0.6, '#ffffff');
+        tvGrad.addColorStop(1, '#ff7b24');
+        ctx.fillStyle = tvGrad;
+        ctx.fillRect(280, 90, 130, 65);
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+      scene.environment = createEveningRoomEnvMap();
+
+      // Cozy Evening Living Room Lighting
+      const hemiLight = new THREE.HemisphereLight(0x8899cc, 0x3b2a20, 0.45);
+      scene.add(hemiLight);
+
+      // Warm cozy ceiling ambient downlight
+      const roomKeyLight = new THREE.DirectionalLight(0xffdfba, 0.52);
+      roomKeyLight.position.set(2.2, 5.2, 2.4);
+      roomKeyLight.castShadow = true;
+      roomKeyLight.shadow.mapSize.width = 2048;
+      roomKeyLight.shadow.mapSize.height = 2048;
+      roomKeyLight.shadow.camera.near = 0.5;
+      roomKeyLight.shadow.camera.far = 16;
+      const sb = 5.5;
+      roomKeyLight.shadow.camera.left = -sb;
+      roomKeyLight.shadow.camera.right = sb;
+      roomKeyLight.shadow.camera.top = sb;
+      roomKeyLight.shadow.camera.bottom = -sb;
+      roomKeyLight.shadow.bias = -0.0005;
+      scene.add(roomKeyLight);
+
+      // Warm amber floor lamp light beside the sofa
+      const lampLight = new THREE.PointLight(0xffb463, 1.35, 9.5, 1.6);
+      lampLight.position.set(-2.35, 2.05, 1.55);
+      lampLight.castShadow = true;
+      lampLight.shadow.bias = -0.001;
+      scene.add(lampLight);
+
+      // Cool moonlight entering from the left window
+      const moonLight = new THREE.DirectionalLight(0x7aa6ff, 0.28);
+      moonLight.position.set(-5.0, 2.8, 0.2);
+      scene.add(moonLight);
+
+      // Dynamic TV screen light illuminating the girl's face, dress, and coffee table!
+      const tvGlowLight = new THREE.PointLight(0x66aaff, 1.45, 9.0, 1.5);
+      tvGlowLight.position.set(0, 1.48, -2.15);
+      scene.add(tvGlowLight);
+
+      function castMesh(geo, mat) {
+        const m = new THREE.Mesh(geo, mat);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        return m;
+      }
+
+      // =========================================================================
+      // 2. LIVE 3D SPACE METEOR-TARGETING-EARTH BROADCAST (WebGLRenderTarget)
+      // =========================================================================
+      const tvRenderTarget = new THREE.WebGLRenderTarget(1024, 576, {
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        format: THREE.RGBAFormat
+      });
+
+      const tvScene = new THREE.Scene();
+      tvScene.background = new THREE.Color(0x010207);
+      const tvCamera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 300);
+      tvCamera.position.set(0.8, 0.9, 26.5);
+      tvCamera.lookAt(1.8, -0.8, 0);
+
+      // --- 2A. Deep Space Starfield inside TV ---
+      (function buildTvStars() {
+        const count = 1800;
+        const pos = new Float32Array(count * 3);
+        const col = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2 * Math.random() - 1);
+          const r = 70 + Math.random() * 80;
+          pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+          pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+          pos[i * 3 + 2] = r * Math.cos(phi);
+
+          const tint = Math.random();
+          const b = 0.55 + Math.random() * 0.45;
+          col[i * 3] = (tint > 0.7 ? 1.0 : 0.8) * b;
+          col[i * 3 + 1] = (tint > 0.4 ? 0.9 : 0.85) * b;
+          col[i * 3 + 2] = 1.0 * b;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        const mat = new THREE.PointsMaterial({
+          size: 0.65,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.92
+        });
+        tvScene.add(new THREE.Points(geo, mat));
+      })();
+
+      // --- 2B. Procedural 3D Earth Target inside TV ---
+      const TV_EARTH_POS = new THREE.Vector3(11.8, -6.5, -2.0);
+      const TV_EARTH_RADIUS = 6.8;
+      const TV_SUN_DIR = new THREE.Vector3(-0.72, 0.42, 0.55).normalize();
+
+      function createTvEarthTextures() {
+        const w = 1024, h = 512;
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+        const img = ctx.createImageData(w, h);
+        const d = img.data;
+
+        const cCloud = document.createElement('canvas');
+        cCloud.width = w; cCloud.height = h;
+        const ctxCloud = cCloud.getContext('2d');
+        const imgCloud = ctxCloud.createImageData(w, h);
+        const dc = imgCloud.data;
+
+        for (let y = 0; y < h; y++) {
+          const lat = (0.5 - y / (h - 1)) * Math.PI;
+          const cosLat = Math.cos(lat), sinLat = Math.sin(lat), absLat = Math.abs(sinLat);
+          for (let x = 0; x < w; x++) {
+            const lon = (x / w) * Math.PI * 2.0;
+            const sx = cosLat * Math.cos(lon), sy = sinLat, sz = cosLat * Math.sin(lon);
+            const cont = fbm3D(sx * 1.9 + 2.4, sy * 1.9 - 1.1, sz * 1.9 + 0.7, 4);
+            const det = fbm3D(sx * 6.5 - 3.0, sy * 6.5 + 1.5, sz * 6.5 + 1.2, 2);
+            const elev = cont * 0.85 + det * 0.15;
+            const idx = (y * w + x) * 4;
+
+            if (absLat > 0.83 - det * 0.1) {
+              d[idx] = 228; d[idx + 1] = 236; d[idx + 2] = 245; d[idx + 3] = 255;
+            } else if (elev < 0.515) {
+              const coastal = Math.pow(Math.max(0, 1.0 - (0.515 - elev) / 0.22), 3.0);
+              d[idx] = 8 + coastal * 20;
+              d[idx + 1] = 30 + coastal * 65;
+              d[idx + 2] = 78 + coastal * 85;
+              d[idx + 3] = 255;
+            } else {
+              const lh = Math.min(1, (elev - 0.515) / 0.34);
+              d[idx] = 34 + lh * 115;
+              d[idx + 1] = 86 + lh * 54 - lh * lh * 30;
+              d[idx + 2] = 32 + lh * 45;
+              d[idx + 3] = 255;
+            }
+
+            const cl = fbm3D(sx * 3.8 + 1.4, sy * 4.5, sz * 3.8 - 2.1, 3);
+            const alpha = Math.max(0, Math.min(1, (cl - 0.48) * 3.0));
+            dc[idx] = 245; dc[idx + 1] = 248; dc[idx + 2] = 255; dc[idx + 3] = Math.floor(alpha * 215);
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        ctxCloud.putImageData(imgCloud, 0, 0);
+        return {
+          dayTex: new THREE.CanvasTexture(c),
+          cloudTex: new THREE.CanvasTexture(cCloud)
+        };
+      }
+
+      const tvEarthTex = createTvEarthTextures();
+      const tvEarthGroup = new THREE.Group();
+      tvEarthGroup.position.copy(TV_EARTH_POS);
+      tvEarthGroup.rotation.z = 0.28;
+      tvScene.add(tvEarthGroup);
+
+      const tvEarthMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uDayMap: { value: tvEarthTex.dayTex },
+          uSunDir: { value: TV_SUN_DIR },
+          uMeteorPos: { value: new THREE.Vector3() },
+          uFlash: { value: 0.0 }
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          varying vec3 vNormalW;
+          varying vec3 vPosW;
+          void main() {
+            vUv = uv;
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vPosW = wp.xyz;
+            vNormalW = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D uDayMap;
+          uniform vec3 uSunDir;
+          uniform vec3 uMeteorPos;
+          uniform float uFlash;
+          varying vec2 vUv;
+          varying vec3 vNormalW;
+          varying vec3 vPosW;
+          void main() {
+            vec3 N = normalize(vNormalW);
+            vec3 V = normalize(cameraPosition - vPosW);
+            vec3 col = texture2D(uDayMap, vUv).rgb;
+            float ndl = dot(N, normalize(uSunDir));
+            float day = smoothstep(-0.15, 0.25, ndl);
+            vec3 lit = col * (0.06 + 1.12 * max(ndl, 0.0));
+            float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+            lit += vec3(0.28, 0.65, 1.0) * fresnel * (0.25 + 0.75 * day);
+
+            vec3 toM = uMeteorPos - vPosW;
+            float d = length(toM);
+            float mLit = max(dot(N, toM / max(d, 0.01)), 0.0) / (1.0 + 0.025 * d * d);
+            lit += vec3(2.4, 0.9, 0.25) * mLit * (1.8 + uFlash * 5.0);
+            gl_FragColor = vec4(lit, 1.0);
+          }
+        `
+      });
+      const tvEarthMesh = new THREE.Mesh(new THREE.SphereGeometry(TV_EARTH_RADIUS, 48, 36), tvEarthMat);
+      tvEarthGroup.add(tvEarthMesh);
+
+      const tvCloudMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(TV_EARTH_RADIUS * 1.016, 40, 32),
+        new THREE.MeshBasicMaterial({ map: tvEarthTex.cloudTex, transparent: true, opacity: 0.78, depthWrite: false })
+      );
+      tvEarthGroup.add(tvCloudMesh);
+
+      const tvAtmoMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(TV_EARTH_RADIUS * 1.08, 40, 32),
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          side: THREE.BackSide,
+          blending: THREE.AdditiveBlending,
+          vertexShader: `
+            varying vec3 vN;
+            varying vec3 vW;
+            void main() {
+              vec4 wp = modelMatrix * vec4(position, 1.0);
+              vW = wp.xyz;
+              vN = normalize(mat3(modelMatrix) * normal);
+              gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+          `,
+          fragmentShader: `
+            varying vec3 vN;
+            varying vec3 vW;
+            void main() {
+              vec3 V = normalize(cameraPosition - vW);
+              float rim = pow(clamp(0.68 - dot(normalize(vN), -V), 0.0, 1.0), 3.2);
+              gl_FragColor = vec4(vec3(0.32, 0.72, 1.35) * rim * 1.4, rim);
+            }
+          `
+        })
+      );
+      tvEarthGroup.add(tvAtmoMesh);
+
+      // --- 2C. Blazing Half-Visible Craggy Meteor Streaking Toward Earth inside TV ---
+      const TV_TRAJ_START = new THREE.Vector3(-13.5, 8.2, 1.4);
+      const TV_TRAJ_IMPACT = new THREE.Vector3(6.2, -3.1, -0.5);
+      const TV_TRAJ_DIR = new THREE.Vector3().subVectors(TV_TRAJ_IMPACT, TV_TRAJ_START).normalize();
+
+      const tvMeteorGroup = new THREE.Group();
+      tvMeteorGroup.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), TV_TRAJ_DIR);
+      tvScene.add(tvMeteorGroup);
+
+      // Craggy Asteroid Geometry
+      function createCraggyRockGeo(radius, detail) {
+        const geo = new THREE.IcosahedronGeometry(radius, detail);
+        const p = geo.attributes.position;
+        const v = new THREE.Vector3(), dir = new THREE.Vector3();
+        for (let i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i);
+          dir.copy(v).normalize();
+          const n = (fbm3D(dir.x * 1.8 + 4.0, dir.y * 1.8, dir.z * 1.8 - 2.0, 3) - 0.5) * 0.45
+                  + (ridgedNoise3D(dir.x * 3.5, dir.y * 3.5, dir.z * 3.5, 3) - 0.35) * 0.35;
+          v.copy(dir).multiplyScalar(radius * (1.0 + n * 0.48));
+          p.setXYZ(i, v.x, v.y, v.z);
+        }
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      const tvMeteorMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uTravelDir: { value: TV_TRAJ_DIR },
+          uOpacity: { value: 1.0 }
+        },
+        transparent: true,
+        vertexShader: `
+          varying vec3 vN;
+          varying vec3 vW;
+          varying vec3 vCenterOff;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vW = wp.xyz;
+            vCenterOff = wp.xyz - (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            vN = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uTravelDir;
+          uniform float uOpacity;
+          varying vec3 vN;
+          varying vec3 vW;
+          varying vec3 vCenterOff;
+          void main() {
+            vec3 N = normalize(vN);
+            vec3 V = normalize(cameraPosition - vW);
+            vec3 T = normalize(uTravelDir);
+            float front = max(dot(N, T), 0.0);
+            float along = dot(normalize(vCenterOff), T);
+            float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+
+            vec3 rock = vec3(0.07, 0.065, 0.068) + vec3(0.18, 0.12, 0.09) * front;
+            vec3 rimFire = vec3(2.0, 0.72, 0.14) * fresnel * smoothstep(0.0, 0.85, front) * 1.4;
+            float rearWrap = smoothstep(0.05, 0.8, -along) * (0.45 + 0.6 * fresnel);
+            vec3 rearCyan = vec3(0.85, 1.35, 1.85) * rearWrap;
+
+            gl_FragColor = vec4(rock + rimFire + rearCyan, uOpacity);
+          }
+        `
+      });
+      const tvMeteorRock = new THREE.Mesh(createCraggyRockGeo(1.42, 4), tvMeteorMat);
+      tvMeteorGroup.add(tvMeteorRock);
+
+      // Fiery Bow Shock & Volumetric Tail Cones inside TV
+      function makeTvTailCone(len, rFront, rBack, colA, colB, opacity) {
+        const geo = new THREE.CylinderGeometry(rFront, rBack, len, 28, 12, true);
+        geo.rotateZ(-Math.PI / 2);
+        geo.translate(-len * 0.5, 0, 0);
+        const mat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          uniforms: {
+            uTime: { value: 0 },
+            uColA: { value: new THREE.Color(colA) },
+            uColB: { value: new THREE.Color(colB) },
+            uOpacity: { value: opacity }
+          },
+          vertexShader: `
+            varying vec2 vUv;
+            varying vec3 vN;
+            varying vec3 vW;
+            void main() {
+              vUv = uv;
+              vec4 wp = modelMatrix * vec4(position, 1.0);
+              vW = wp.xyz;
+              vN = normalize(mat3(modelMatrix) * normal);
+              gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+          `,
+          fragmentShader: `
+            uniform float uTime;
+            uniform vec3 uColA;
+            uniform vec3 uColB;
+            uniform float uOpacity;
+            varying vec2 vUv;
+            varying vec3 vN;
+            varying vec3 vW;
+            void main() {
+              vec3 V = normalize(cameraPosition - vW);
+              float soft = pow(abs(dot(normalize(vN), V)), 1.25);
+              float wave = 0.72 + 0.28 * sin(vUv.y * 18.0 - uTime * 9.0 + vUv.x * 12.0);
+              float along = pow(vUv.y, 1.75) * smoothstep(1.0, 0.88, vUv.y);
+              vec3 col = mix(uColB, uColA, smoothstep(0.15, 0.88, vUv.y));
+              float a = soft * along * wave * uOpacity;
+              gl_FragColor = vec4(col * a * 1.4, a);
+            }
+          `
+        });
+        return { mesh: new THREE.Mesh(geo, mat), mat: mat, baseOpacity: opacity };
+      }
+
+      const tvTailCore = makeTvTailCone(14.5, 1.05, 0.25, '#ffffff', '#ffae52', 0.92);
+      tvTailCore.mesh.position.x = -0.6;
+      tvMeteorGroup.add(tvTailCore.mesh);
+
+      const tvTailFire = makeTvTailCone(22.0, 1.55, 1.95, '#ff9436', '#a82208', 0.78);
+      tvTailFire.mesh.position.set(-0.4, 0.12, 0);
+      tvMeteorGroup.add(tvTailFire.mesh);
+
+      const tvTailIon = makeTvTailCone(28.0, 1.85, 3.6, '#5cb8ff', '#3a1db5', 0.65);
+      tvTailIon.mesh.position.set(-0.6, -0.18, 0);
+      tvMeteorGroup.add(tvTailIon.mesh);
+
+      const tvBowGlowTex = createRadialGlowTexture([
+        [0.0, 'rgba(255,245,220,0.95)'],
+        [0.28, 'rgba(255,140,45,0.65)'],
+        [0.62, 'rgba(200,60,10,0.18)'],
+        [1.0, 'rgba(0,0,0,0.0)']
+      ]);
+      const tvWakeGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: tvBowGlowTex,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+        opacity: 0.75
+      }));
+      tvWakeGlow.scale.set(5.4, 4.4, 1);
+      tvWakeGlow.position.set(-1.35, 0, 0);
+      tvMeteorGroup.add(tvWakeGlow);
+
+      const tvImpactFlash = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: tvBowGlowTex,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+        opacity: 0.0
+      }));
+      tvImpactFlash.position.copy(TV_TRAJ_IMPACT);
+      tvScene.add(tvImpactFlash);
+
+      // Broadcast News HUD Overlay Canvas (drawn cleanly on top of the TV 3D stream)
+      const tvHudCanvas = document.createElement('canvas');
+      tvHudCanvas.width = 1024;
+      tvHudCanvas.height = 576;
+      const tvHudCtx = tvHudCanvas.getContext('2d');
+      const tvHudTex = new THREE.CanvasTexture(tvHudCanvas);
+      tvHudTex.encoding = THREE.sRGBEncoding;
+
+      function updateTvBroadcastHud(progress, timeSec) {
+        const ctx = tvHudCtx;
+        ctx.clearRect(0, 0, 1024, 576);
+
+        // Top-Left LIVE badge
+        ctx.fillStyle = 'rgba(215, 28, 36, 0.94)';
+        ctx.fillRect(28, 24, 108, 36);
+        const blink = Math.sin(timeSec * 5.0) > -0.2;
+        if (blink) {
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(48, 42, 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 20px Inter, sans-serif';
+        ctx.fillText('LIVE', 64, 49);
+
+        // Space News Channel Tag
+        ctx.fillStyle = 'rgba(10, 18, 34, 0.82)';
+        ctx.fillRect(142, 24, 215, 36);
+        ctx.fillStyle = '#7dd3fc';
+        ctx.font = 'bold 17px Inter, sans-serif';
+        ctx.fillText('ORBITAL NEWS 24', 156, 48);
+
+        // Top-Right Telemetry Box
+        const distKm = Math.max(120, Math.floor((1.0 - progress) * 285000));
+        ctx.fillStyle = 'rgba(10, 18, 34, 0.78)';
+        ctx.fillRect(725, 24, 270, 58);
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.4)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(725, 24, 270, 58);
+        ctx.fillStyle = '#fb923c';
+        ctx.font = 'bold 15px Inter, sans-serif';
+        ctx.fillText('METEOR TRAJECTORY LOCK', 740, 46);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '600 16px Inter, sans-serif';
+        ctx.fillText(`DIST: ${distKm.toLocaleString()} KM`, 740, 70);
+
+        // Bottom Breaking News Banner
+        ctx.fillStyle = 'rgba(185, 24, 28, 0.95)';
+        ctx.fillRect(0, 498, 225, 44);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 20px Inter, sans-serif';
+        ctx.fillText('BREAKING NEWS', 26, 527);
+
+        ctx.fillStyle = 'rgba(12, 16, 28, 0.88)';
+        ctx.fillRect(225, 498, 799, 44);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 19px Inter, sans-serif';
+        ctx.fillText('BLAZING METEOR FROM DEEP SPACE TARGETING EARTH', 246, 527);
+
+        // Thin ticker bar
+        ctx.fillStyle = 'rgba(234, 88, 12, 0.92)';
+        ctx.fillRect(0, 542, 1024, 34);
+        ctx.fillStyle = '#fff7ed';
+        ctx.font = '600 15px Inter, sans-serif';
+        const tickerMsg = 'SPACE AGENCY ALERT: LARGE CRAGGY METEOR DETECTED ENTERING EARTH APPROACH VECTOR  •  WATCH LIVE ORBITAL TRACKING  •  ';
+        const offset = (timeSec * 85) % 900;
+        ctx.fillText(tickerMsg + tickerMsg, 24 - offset, 564);
+
+        tvHudTex.needsUpdate = true;
+      }
+
+      // =========================================================================
+      // 3. COZY 3D LIVING ROOM HOUSE ENVIRONMENT (Unobstructed 360° Cutaway Walls)
+      // =========================================================================
+      function createWoodFloorTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#6b4932';
+        ctx.fillRect(0, 0, 512, 512);
+
+        const plankH = 64;
+        for (let row = 0; row < 8; row++) {
+          const y = row * plankH;
+          const tone = (row % 3 - 1) * 10;
+          ctx.fillStyle = `rgb(${112 + tone}, ${77 + tone}, ${52 + tone})`;
+          ctx.fillRect(0, y, 512, plankH - 2);
+          ctx.fillStyle = 'rgba(35, 20, 12, 0.35)';
+          ctx.fillRect(0, y + plankH - 2, 512, 2);
+
+          // Wood grain streaks
+          for (let g = 0; g < 16; g++) {
+            ctx.fillStyle = 'rgba(48, 28, 16, 0.08)';
+            ctx.fillRect(0, y + Math.random() * plankH, 512, 2);
+          }
+          // Vertical plank seam
+          const seamX = ((row * 173 + 90) % 440) + 36;
+          ctx.fillStyle = 'rgba(30, 18, 10, 0.35)';
+          ctx.fillRect(seamX, y, 2, plankH);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(4, 4);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      function createWovenClothBumpMap() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let y = 0; y < 256; y += 4) {
+          for (let x = 0; x < 256; x += 4) {
+            const v = ((x + y) / 4) % 2 === 0 ? 150 : 108;
+            ctx.fillStyle = `rgb(${v},${v},${v})`;
+            ctx.fillRect(x, y, 4, 4);
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(8, 8);
+        return tex;
+      }
+
+      const clothBump = createWovenClothBumpMap();
+
+      const roomMats = {
+        floor: new THREE.MeshStandardMaterial({
+          map: createWoodFloorTexture(),
+          roughness: 0.62,
+          metalness: 0.05
+        }),
+        wall: new THREE.MeshStandardMaterial({
+          color: 0xe6dcd0,
+          roughness: 0.92,
+          metalness: 0.0,
+          side: THREE.FrontSide // Inward-facing so orbiting outside never blocks the camera!
+        }),
+        wallAccent: new THREE.MeshStandardMaterial({
+          color: 0xd7c9b8,
+          roughness: 0.90,
+          side: THREE.FrontSide
+        }),
+        ceiling: new THREE.MeshStandardMaterial({
+          color: 0xf0e9e0,
+          roughness: 0.95,
+          side: THREE.FrontSide
+        }),
+        baseboard: new THREE.MeshStandardMaterial({ color: 0xf4eee6, roughness: 0.72 }),
+        rug: new THREE.MeshStandardMaterial({
+          color: 0xd8c7b4,
+          bumpMap: clothBump,
+          bumpScale: 0.008,
+          roughness: 0.95
+        }),
+        sofaFabric: new THREE.MeshStandardMaterial({
+          color: 0x5f6b64, // Cozy warm sage-slate fabric that complements her cream dress & chestnut hijab
+          bumpMap: clothBump,
+          bumpScale: 0.009,
+          roughness: 0.92
+        }),
+        pillowA: new THREE.MeshStandardMaterial({ color: 0xc87d55, bumpMap: clothBump, bumpScale: 0.007, roughness: 0.88 }),
+        pillowB: new THREE.MeshStandardMaterial({ color: 0xe8d7c0, bumpMap: clothBump, bumpScale: 0.007, roughness: 0.88 }),
+        oakWood: new THREE.MeshStandardMaterial({ color: 0x8d5e3b, roughness: 0.58, metalness: 0.04 }),
+        darkWood: new THREE.MeshStandardMaterial({ color: 0x4a3222, roughness: 0.55 }),
+        tvBezel: new THREE.MeshStandardMaterial({ color: 0x121318, roughness: 0.25, metalness: 0.4 }),
+        brass: new THREE.MeshStandardMaterial({ color: 0xd4ae6a, roughness: 0.28, metalness: 0.85 }),
+        lampShade: new THREE.MeshStandardMaterial({
+          color: 0xfff0d4,
+          emissive: 0xffa64d,
+          emissiveIntensity: 0.78,
+          roughness: 0.85,
+          side: THREE.DoubleSide
+        }),
+        ceramic: new THREE.MeshStandardMaterial({ color: 0xf4ede4, roughness: 0.32 }),
+        plantLeaf: new THREE.MeshStandardMaterial({ color: 0x3b6e44, roughness: 0.65, side: THREE.DoubleSide })
+      };
+
+      const ROOM_W = 7.4;
+      const ROOM_D = 6.8;
+      const ROOM_H = 3.8;
+
+      function buildLivingRoom() {
+        const roomGroup = new THREE.Group();
+        scene.add(roomGroup);
+
+        // Floor
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), roomMats.floor);
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        roomGroup.add(floor);
+
+        // Single-sided inward-facing walls & ceiling (automatically hide when camera orbits behind them!)
+        // Front TV Wall (z = -ROOM_D/2)
+        const frontWall = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_H), roomMats.wallAccent);
+        frontWall.position.set(0, ROOM_H / 2, -ROOM_D / 2);
+        frontWall.receiveShadow = true;
+        roomGroup.add(frontWall);
+
+        // Back Wall behind sofa (z = +ROOM_D/2)
+        const backWall = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_H), roomMats.wall);
+        backWall.position.set(0, ROOM_H / 2, ROOM_D / 2);
+        backWall.rotation.y = Math.PI;
+        backWall.receiveShadow = true;
+        roomGroup.add(backWall);
+
+        // Left Wall (x = -ROOM_W/2)
+        const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_D, ROOM_H), roomMats.wall);
+        leftWall.position.set(-ROOM_W / 2, ROOM_H / 2, 0);
+        leftWall.rotation.y = Math.PI / 2;
+        leftWall.receiveShadow = true;
+        roomGroup.add(leftWall);
+
+        // Right Wall (x = +ROOM_W/2)
+        const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_D, ROOM_H), roomMats.wall);
+        rightWall.position.set(ROOM_W / 2, ROOM_H / 2, 0);
+        rightWall.rotation.y = -Math.PI / 2;
+        rightWall.receiveShadow = true;
+        roomGroup.add(rightWall);
+
+        // Ceiling (y = ROOM_H)
+        const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), roomMats.ceiling);
+        ceiling.position.set(0, ROOM_H, 0);
+        ceiling.rotation.x = Math.PI / 2;
+        roomGroup.add(ceiling);
+
+        // Subtle wooden vertical slat paneling behind TV
+        for (let i = -9; i <= 9; i++) {
+          const slat = castMesh(new THREE.BoxGeometry(0.08, 2.7, 0.04), roomMats.oakWood);
+          slat.position.set(i * 0.16, 1.55, -ROOM_D / 2 + 0.03);
+          roomGroup.add(slat);
+        }
+
+        // Cozy Area Rug
+        const rug = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.025, 2.7), roomMats.rug);
+        rug.position.set(0, 0.0125, 0.2);
+        rug.receiveShadow = true;
+        roomGroup.add(rug);
+
+        // --- Night Sky Window on Left Wall ---
+        const winGroup = new THREE.Group();
+        winGroup.position.set(-ROOM_W / 2 + 0.03, 1.95, -0.2);
+        winGroup.rotation.y = Math.PI / 2;
+        roomGroup.add(winGroup);
+
+        // Starry night canvas inside window
+        const nc = document.createElement('canvas');
+        nc.width = 256; nc.height = 256;
+        const nctx = nc.getContext('2d');
+        const ng = nctx.createLinearGradient(0, 0, 0, 256);
+        ng.addColorStop(0, '#040818');
+        ng.addColorStop(1, '#12203f');
+        nctx.fillStyle = ng;
+        nctx.fillRect(0, 0, 256, 256);
+        for (let s = 0; s < 55; s++) {
+          nctx.fillStyle = `rgba(255,255,255,${0.4 + Math.random() * 0.6})`;
+          nctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+        }
+        // Crescent Moon
+        nctx.fillStyle = '#fff5d6';
+        nctx.beginPath(); nctx.arc(190, 62, 18, 0, Math.PI * 2); nctx.fill();
+        nctx.fillStyle = '#070e23';
+        nctx.beginPath(); nctx.arc(198, 57, 16, 0, Math.PI * 2); nctx.fill();
+
+        const winPane = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.75, 1.55),
+          new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(nc) })
+        );
+        winGroup.add(winPane);
+
+        // Window frame & mullions
+        const fTop = castMesh(new THREE.BoxGeometry(1.9, 0.08, 0.08), roomMats.baseboard);
+        fTop.position.set(0, 0.78, 0.02);
+        winGroup.add(fTop);
+        const fBot = castMesh(new THREE.BoxGeometry(1.98, 0.09, 0.14), roomMats.baseboard);
+        fBot.position.set(0, -0.78, 0.04);
+        winGroup.add(fBot);
+        const fL = castMesh(new THREE.BoxGeometry(0.08, 1.62, 0.08), roomMats.baseboard);
+        fL.position.set(-0.91, 0, 0.02);
+        winGroup.add(fL);
+        const fR = castMesh(new THREE.BoxGeometry(0.08, 1.62, 0.08), roomMats.baseboard);
+        fR.position.set(0.91, 0, 0.02);
+        winGroup.add(fR);
+        const mullV = castMesh(new THREE.BoxGeometry(0.04, 1.56, 0.05), roomMats.baseboard);
+        mullV.position.set(0, 0, 0.02);
+        winGroup.add(mullV);
+        const mullH = castMesh(new THREE.BoxGeometry(1.76, 0.04, 0.05), roomMats.baseboard);
+        mullH.position.set(0, 0, 0.02);
+        winGroup.add(mullH);
+
+        // --- TV Console & Large 65" Widescreen 4K TV ---
+        const tvConsole = new THREE.Group();
+        tvConsole.position.set(0, 0, -ROOM_D / 2 + 0.42);
+        roomGroup.add(tvConsole);
+
+        const cabinet = castMesh(new THREE.BoxGeometry(2.85, 0.46, 0.56), roomMats.darkWood);
+        cabinet.position.y = 0.35;
+        tvConsole.add(cabinet);
+
+        // Cabinet legs
+        [[-1.28, -0.2], [1.28, -0.2], [-1.28, 0.2], [1.28, 0.2]].forEach(([lx, lz]) => {
+          const leg = castMesh(new THREE.CylinderGeometry(0.025, 0.018, 0.14, 12), roomMats.brass);
+          leg.position.set(lx, 0.07, lz);
+          tvConsole.add(leg);
+        });
+
+        // Soundbar on console
+        const soundbar = castMesh(new THREE.BoxGeometry(1.35, 0.07, 0.11), roomMats.tvBezel);
+        soundbar.position.set(0, 0.615, 0.14);
+        tvConsole.add(soundbar);
+
+        // TV Stand Neck & Base
+        const tvBase = castMesh(new THREE.BoxGeometry(0.68, 0.03, 0.26), roomMats.tvBezel);
+        tvBase.position.set(0, 0.595, -0.05);
+        tvConsole.add(tvBase);
+        const tvNeck = castMesh(new THREE.BoxGeometry(0.16, 0.28, 0.06), roomMats.tvBezel);
+        tvNeck.position.set(0, 0.72, -0.08);
+        tvConsole.add(tvNeck);
+
+        // Large Widescreen TV Frame (16:9 ratio: 2.56m x 1.44m)
+        const tvBody = castMesh(new THREE.BoxGeometry(2.68, 1.54, 0.07), roomMats.tvBezel);
+        tvBody.position.set(0, 1.56, -0.06);
+        tvConsole.add(tvBody);
+
+        // Live 3D Meteor RenderTarget Screen Plane
+        const tvScreenMat = new THREE.MeshBasicMaterial({
+          map: tvRenderTarget.texture
+        });
+        const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(2.56, 1.44), tvScreenMat);
+        tvScreen.position.set(0, 1.56, -0.022);
+        tvConsole.add(tvScreen);
+
+        // Live Broadcast HUD Overlay Plane right in front of the screen
+        const tvHudPlane = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.56, 1.44),
+          new THREE.MeshBasicMaterial({ map: tvHudTex, transparent: true, depthWrite: false })
+        );
+        tvHudPlane.position.set(0, 1.56, -0.018);
+        tvConsole.add(tvHudPlane);
+
+        // Tiny green power LED on TV bezel
+        const powerLed = new THREE.Mesh(
+          new THREE.SphereGeometry(0.012, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0x34d399 })
+        );
+        powerLed.position.set(1.22, 0.81, -0.02);
+        tvConsole.add(powerLed);
+
+        // --- Cozy Plush 3-Seater Sofa (Facing the TV at z = 1.65) ---
+        const sofaGroup = new THREE.Group();
+        sofaGroup.position.set(0, 0, 1.65);
+        roomGroup.add(sofaGroup);
+
+        // Sofa wooden base frame & legs
+        const sofaBase = castMesh(new THREE.BoxGeometry(2.75, 0.20, 1.02), roomMats.darkWood);
+        sofaBase.position.y = 0.20;
+        sofaGroup.add(sofaBase);
+        [[-1.25, -0.42], [1.25, -0.42], [-1.25, 0.42], [1.25, 0.42]].forEach(([sx, sz]) => {
+          const sLeg = castMesh(new THREE.CylinderGeometry(0.032, 0.022, 0.12, 12), roomMats.darkWood);
+          sLeg.position.set(sx, 0.06, sz);
+          sofaGroup.add(sLeg);
+        });
+
+        // Plush Seat Cushions (top surface at y = 0.48)
+        for (let c = -1; c <= 1; c++) {
+          const cushion = castMesh(new THREE.BoxGeometry(0.84, 0.20, 0.90), roomMats.sofaFabric);
+          cushion.position.set(c * 0.85, 0.39, -0.02);
+          sofaGroup.add(cushion);
+        }
+
+        // Backrest Cushions
+        const backFrame = castMesh(new THREE.BoxGeometry(2.75, 0.72, 0.24), roomMats.sofaFabric);
+        backFrame.position.set(0, 0.72, 0.42);
+        sofaGroup.add(backFrame);
+
+        for (let c = -1; c <= 1; c++) {
+          const bCush = castMesh(new THREE.BoxGeometry(0.82, 0.56, 0.18), roomMats.sofaFabric);
+          bCush.position.set(c * 0.84, 0.74, 0.28);
+          bCush.rotation.x = -0.14;
+          sofaGroup.add(bCush);
+        }
+
+        // Left & Right Armrests
+        [-1.36, 1.36].forEach((ax) => {
+          const arm = castMesh(new THREE.BoxGeometry(0.24, 0.52, 1.04), roomMats.sofaFabric);
+          arm.position.set(ax, 0.54, 0);
+          sofaGroup.add(arm);
+        });
+
+        // Cozy Throw Pillows on either side of the girl
+        const pillowL = castMesh(new THREE.BoxGeometry(0.36, 0.36, 0.14), roomMats.pillowA);
+        pillowL.position.set(-0.98, 0.66, 0.10);
+        pillowL.rotation.set(-0.22, 0.38, 0.12);
+        sofaGroup.add(pillowL);
+
+        const pillowR = castMesh(new THREE.BoxGeometry(0.34, 0.34, 0.13), roomMats.pillowB);
+        pillowR.position.set(0.95, 0.65, 0.10);
+        pillowR.rotation.set(-0.18, -0.42, -0.10);
+        sofaGroup.add(pillowR);
+
+        // --- Low Oak Coffee Table with Mug & Popcorn Bowl ---
+        const tableGroup = new THREE.Group();
+        tableGroup.position.set(0, 0, -0.15);
+        roomGroup.add(tableGroup);
+
+        const tableTop = castMesh(new THREE.BoxGeometry(1.42, 0.06, 0.72), roomMats.oakWood);
+        tableTop.position.y = 0.40;
+        tableGroup.add(tableTop);
+        [[-0.60, -0.26], [0.60, -0.26], [-0.60, 0.26], [0.60, 0.26]].forEach(([tx, tz]) => {
+          const tLeg = castMesh(new THREE.CylinderGeometry(0.025, 0.018, 0.38, 12), roomMats.darkWood);
+          tLeg.position.set(tx, 0.19, tz);
+          tableGroup.add(tLeg);
+        });
+
+        // Ceramic Tea Mug
+        const mug = castMesh(new THREE.CylinderGeometry(0.055, 0.048, 0.10, 18), roomMats.ceramic);
+        mug.position.set(-0.34, 0.48, 0.08);
+        tableGroup.add(mug);
+
+        // Bowl of Popcorn
+        const bowl = castMesh(new THREE.CylinderGeometry(0.13, 0.075, 0.10, 20), roomMats.pillowA);
+        bowl.position.set(0.26, 0.48, -0.02);
+        tableGroup.add(bowl);
+        const popMat = new THREE.MeshStandardMaterial({ color: 0xfff3c4, roughness: 0.9 });
+        for (let p = 0; p < 12; p++) {
+          const a = (p / 12) * Math.PI * 2;
+          const r = 0.03 + (p % 3) * 0.03;
+          const puff = castMesh(new THREE.SphereGeometry(0.024, 8, 8), popMat);
+          puff.position.set(0.26 + Math.cos(a) * r, 0.53 + (p % 2) * 0.018, -0.02 + Math.sin(a) * r);
+          tableGroup.add(puff);
+        }
+
+        // --- Warm Standing Floor Lamp (Left of Sofa) ---
+        const lampGroup = new THREE.Group();
+        lampGroup.position.set(-2.35, 0, 1.55);
+        roomGroup.add(lampGroup);
+
+        const lampBase = castMesh(new THREE.CylinderGeometry(0.22, 0.24, 0.04, 24), roomMats.brass);
+        lampBase.position.y = 0.02;
+        lampGroup.add(lampBase);
+        const lampPole = castMesh(new THREE.CylinderGeometry(0.02, 0.022, 1.95, 16), roomMats.brass);
+        lampPole.position.y = 1.0;
+        lampGroup.add(lampPole);
+        const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.34, 0.36, 28, 1, true), roomMats.lampShade);
+        lampShade.position.y = 2.02;
+        lampGroup.add(lampShade);
+
+        // --- Potted Indoor Plant (Front-Right Corner) ---
+        const plantGroup = new THREE.Group();
+        plantGroup.position.set(2.45, 0, -2.25);
+        roomGroup.add(plantGroup);
+
+        const pot = castMesh(new THREE.CylinderGeometry(0.24, 0.18, 0.42, 20), roomMats.ceramic);
+        pot.position.y = 0.21;
+        plantGroup.add(pot);
+        for (let l = 0; l < 9; l++) {
+          const angle = (l / 9) * Math.PI * 2;
+          const stemLen = 0.55 + (l % 3) * 0.22;
+          const leafGrp = new THREE.Group();
+          leafGrp.position.set(0, 0.38, 0);
+          leafGrp.rotation.y = angle;
+          leafGrp.rotation.z = 0.35 + (l % 3) * 0.15;
+          const stem = castMesh(new THREE.CylinderGeometry(0.012, 0.015, stemLen, 8), roomMats.plantLeaf);
+          stem.position.y = stemLen * 0.5;
+          leafGrp.add(stem);
+          const leafGeo = new THREE.SphereGeometry(0.16, 12, 10);
+          leafGeo.scale(1.0, 1.4, 0.14);
+          const leaf = castMesh(leafGeo, roomMats.plantLeaf);
+          leaf.position.y = stemLen;
+          leaf.rotation.x = 0.45;
+          leafGrp.add(leaf);
+          plantGroup.add(leafGrp);
+        }
+      }
+
+      buildLivingRoom();
+
+      // =========================================================================
+      // 4. EXACT CHIBI GIRL CHARACTER FROM girl.html (Seated Watching TV)
+      // =========================================================================
+      function createWarmTanFaceTexture() {
+        const c = document.createElement('canvas');
+        c.width = 1024; c.height = 512;
+        const ctx = c.getContext('2d');
+        const baseGrad = ctx.createLinearGradient(0, 0, 0, 512);
+        baseGrad.addColorStop(0.0, '#d0946d');
+        baseGrad.addColorStop(0.45, '#dda580');
+        baseGrad.addColorStop(0.75, '#d59973');
+        baseGrad.addColorStop(1.0, '#c2845e');
+        ctx.fillStyle = baseGrad;
+        ctx.fillRect(0, 0, 1024, 512);
+
+        function drawBlush(cx, cy, rx, ry, alpha) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.scale(1.0, ry / rx);
+          const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+          rg.addColorStop(0.0, `rgba(228, 106, 90, ${alpha})`);
+          rg.addColorStop(0.55, `rgba(224, 112, 94, ${alpha * 0.45})`);
+          rg.addColorStop(1.0, 'rgba(224, 112, 94, 0.0)');
+          ctx.fillStyle = rg;
+          ctx.beginPath();
+          ctx.arc(0, 0, rx, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        drawBlush(512 - 86, 296, 60, 42, 0.48);
+        drawBlush(512 + 86, 296, 60, 42, 0.48);
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        tex.anisotropy = 4;
+        return tex;
+      }
+
+      function createDesignerLensTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        const grad = ctx.createLinearGradient(0, 0, 0, 256);
+        grad.addColorStop(0.0, '#07080c');
+        grad.addColorStop(0.45, '#121015');
+        grad.addColorStop(0.82, '#241b17');
+        grad.addColorStop(1.0, '#38271e');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 256, 256);
+
+        ctx.save();
+        ctx.translate(128, 128);
+        ctx.rotate(-0.55);
+        const sheen = ctx.createLinearGradient(-140, 0, 140, 0);
+        sheen.addColorStop(0.0, 'rgba(255,255,255,0)');
+        sheen.addColorStop(0.42, 'rgba(255,252,245,0.03)');
+        sheen.addColorStop(0.50, 'rgba(255,252,245,0.25)');
+        sheen.addColorStop(0.58, 'rgba(255,252,245,0.04)');
+        sheen.addColorStop(1.0, 'rgba(255,255,255,0)');
+        ctx.fillStyle = sheen;
+        ctx.fillRect(-160, -180, 320, 360);
+        ctx.restore();
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      const mats = {
+        faceSkin: new THREE.MeshStandardMaterial({ map: createWarmTanFaceTexture(), roughness: 0.62, metalness: 0.0 }),
+        skin: new THREE.MeshStandardMaterial({ color: 0xd9a07b, roughness: 0.62, metalness: 0.0 }),
+        undercapCream: new THREE.MeshStandardMaterial({ color: 0xf4eee6, bumpMap: clothBump, bumpScale: 0.004, roughness: 0.90, side: THREE.DoubleSide }),
+        hijabChestnut: new THREE.MeshStandardMaterial({ color: 0x8b5a36, bumpMap: clothBump, bumpScale: 0.006, roughness: 0.88, metalness: 0.02, side: THREE.DoubleSide }),
+        dressCream: new THREE.MeshStandardMaterial({ color: 0xf3eee6, bumpMap: clothBump, bumpScale: 0.0045, roughness: 0.90, side: THREE.DoubleSide }),
+        dressShadow: new THREE.MeshStandardMaterial({ color: 0xcfc4b4, roughness: 0.95, side: THREE.DoubleSide }),
+        shoeCream: new THREE.MeshStandardMaterial({ color: 0xeae2d6, roughness: 0.68, metalness: 0.02 }),
+        shoeSole: new THREE.MeshStandardMaterial({ color: 0x9c866d, roughness: 0.82 }),
+        sunglassFrame: new THREE.MeshPhysicalMaterial({ color: 0x101114, roughness: 0.14, metalness: 0.08, clearcoat: 1.0, clearcoatRoughness: 0.06, side: THREE.DoubleSide }),
+        sunglassLens: new THREE.MeshPhysicalMaterial({ map: createDesignerLensTexture(), color: 0xffffff, roughness: 0.04, metalness: 0.35, clearcoat: 1.0, clearcoatRoughness: 0.02, transparent: true, opacity: 0.94, side: THREE.DoubleSide }),
+        sunglassGold: new THREE.MeshStandardMaterial({ color: 0xd8b26e, metalness: 0.92, roughness: 0.22 })
+      };
+
+      const charRoot = new THREE.Group();
+      // Place her seated comfortably on the middle cushion of the sofa, facing the TV (-Z)!
+      charRoot.position.set(0, 0.38, 1.56);
+      charRoot.rotation.y = Math.PI; // Faces -Z (directly toward the TV!)
+      scene.add(charRoot);
+
+      const rig = {
+        bodyRoot: new THREE.Group(),
+        dressGroup: new THREE.Group(),
+        torso: new THREE.Group(),
+        head: new THREE.Group(),
+        hijabTail: new THREE.Group(),
+        leftShoulder: null, leftElbow: null, leftHand: null,
+        rightShoulder: null, rightElbow: null, rightHand: null,
+        leftHip: null, rightHip: null
+      };
+      charRoot.add(rig.bodyRoot);
+
+      // Pleated Cream A-Line Dress
+      rig.dressGroup.position.set(0, 0.14, 0);
+      rig.bodyRoot.add(rig.dressGroup);
+      const dressPoints = [
+        new THREE.Vector2(0.39, 0.00), new THREE.Vector2(0.385, 0.03),
+        new THREE.Vector2(0.355, 0.18), new THREE.Vector2(0.310, 0.38),
+        new THREE.Vector2(0.258, 0.58), new THREE.Vector2(0.212, 0.76),
+        new THREE.Vector2(0.182, 0.88), new THREE.Vector2(0.125, 0.94),
+        new THREE.Vector2(0.06, 0.94)
+      ];
+      const dressGeo = new THREE.LatheGeometry(dressPoints, 56);
+      const dPos = dressGeo.attributes.position;
+      for (let i = 0; i < dPos.count; i++) {
+        const vx = dPos.getX(i), vy = dPos.getY(i), vz = dPos.getZ(i);
+        const angle = Math.atan2(vz, vx);
+        const hemWeight = Math.max(0, 1.0 - vy / 0.72);
+        const pleat = 1.0 + Math.sin(angle * 7.0) * 0.028 * hemWeight * hemWeight;
+        dPos.setXYZ(i, vx * pleat * 1.02, vy, vz * pleat * 0.93);
+      }
+      dressGeo.computeVertexNormals();
+      rig.dressGroup.add(castMesh(dressGeo, mats.dressCream));
+
+      const hemCap = new THREE.Mesh(new THREE.CircleGeometry(0.37, 32), mats.dressShadow);
+      hemCap.rotation.x = Math.PI / 2;
+      hemCap.position.y = 0.02;
+      rig.dressGroup.add(hemCap);
+
+      // Upper Torso & Neck
+      rig.torso.position.set(0, 0.96, 0);
+      rig.bodyRoot.add(rig.torso);
+
+      const neckMesh = castMesh(new THREE.CylinderGeometry(0.082, 0.095, 0.16, 20), mats.skin);
+      neckMesh.position.set(0, 0.12, 0);
+      rig.torso.add(neckMesh);
+
+      // Organic Wrapped Chestnut Hijab Neck Folds & Back Drape
+      const hijabChestGroup = new THREE.Group();
+      hijabChestGroup.position.set(0, 0.08, 0);
+      rig.torso.add(hijabChestGroup);
+
+      [
+        { r: 0.188, tube: 0.044, y: 0.055, z: 0.015, tilt: 0.16, sx: 1.06, sy: 0.94 },
+        { r: 0.208, tube: 0.048, y: 0.005, z: 0.032, tilt: 0.24, sx: 1.08, sy: 0.92 },
+        { r: 0.222, tube: 0.046, y: -0.052, z: 0.045, tilt: 0.30, sx: 1.04, sy: 0.90 }
+      ].forEach((f, idx) => {
+        const tGeo = new THREE.TorusGeometry(f.r, f.tube, 18, 42);
+        const tp = tGeo.attributes.position;
+        for (let i = 0; i < tp.count; i++) {
+          const x = tp.getX(i), y = tp.getY(i), z = tp.getZ(i);
+          tp.setZ(i, z + Math.sin(Math.atan2(y, x) * 4.0 + idx * 1.3) * 0.008);
+        }
+        tGeo.computeVertexNormals();
+        const mesh = castMesh(tGeo, mats.hijabChestnut);
+        mesh.rotation.x = Math.PI / 2 + f.tilt;
+        mesh.scale.set(f.sx, f.sy, 0.88);
+        mesh.position.set(0, f.y, f.z);
+        hijabChestGroup.add(mesh);
+      });
+
+      rig.hijabTail.position.set(0.06, 0.02, -0.255);
+      hijabChestGroup.add(rig.hijabTail);
+      const tailGeo = new THREE.PlaneGeometry(0.38, 0.86, 20, 28);
+      const tPos = tailGeo.attributes.position;
+      for (let i = 0; i < tPos.count; i++) {
+        const u = tPos.getX(i), v = tPos.getY(i);
+        const t = Math.max(0, Math.min(1, (0.43 - v) / 0.86));
+        const widthFactor = 0.72 + 0.55 * Math.pow(t, 0.85);
+        tPos.setXYZ(
+          i,
+          u * widthFactor + Math.sin(t * Math.PI) * 0.04,
+          -t * 0.84,
+          -0.02 - t * 0.24 - Math.abs(u) * 0.18 + Math.sin(u * 14.0 + t * 2.5) * 0.016 * t
+        );
+      }
+      tailGeo.computeVertexNormals();
+      rig.hijabTail.add(castMesh(tailGeo, mats.hijabChestnut));
+
+      // Sculpted Chibi Head, Designer Cat-Eye Sunglasses & Layered Hijab Hood
+      rig.head.position.set(0, 0.16, 0.01);
+      rig.torso.add(rig.head);
+      const headCenterY = 0.36;
+
+      const faceGeo = new THREE.SphereGeometry(0.365, 48, 40);
+      const fPos = faceGeo.attributes.position;
+      for (let i = 0; i < fPos.count; i++) {
+        let x = fPos.getX(i), y = fPos.getY(i), z = fPos.getZ(i);
+        if (y < 0.02 && y > -0.26) {
+          const cheekFactor = Math.sin(((y + 0.26) / 0.28) * Math.PI);
+          x *= 1.0 + 0.055 * cheekFactor;
+          z *= 1.0 + 0.03 * cheekFactor;
+        }
+        if (y < -0.22) y = -0.22 + (y + 0.22) * 0.86;
+        fPos.setXYZ(i, x * 1.02, y * 0.98, z * 0.97);
+      }
+      faceGeo.computeVertexNormals();
+      const faceMesh = castMesh(faceGeo, mats.faceSkin);
+      faceMesh.rotation.y = -Math.PI / 2;
+      faceMesh.position.set(0, headCenterY, 0.02);
+      rig.head.add(faceMesh);
+
+      // Luxury Designer Cat-Eye Sunglasses
+      const sunglassesGroup = new THREE.Group();
+      sunglassesGroup.position.set(0, headCenterY + 0.022, 0.406);
+      rig.head.add(sunglassesGroup);
+
+      function createCatEyePath(s) {
+        const path = new THREE.Shape();
+        path.moveTo(-0.104 * s, 0.056 * s);
+        path.bezierCurveTo(-0.045 * s, 0.084 * s, 0.055 * s, 0.090 * s, 0.136 * s, 0.094 * s);
+        path.bezierCurveTo(0.144 * s, 0.090 * s, 0.140 * s, 0.032 * s, 0.120 * s, -0.028 * s);
+        path.bezierCurveTo(0.102 * s, -0.078 * s, 0.048 * s, -0.096 * s, -0.018 * s, -0.090 * s);
+        path.bezierCurveTo(-0.074 * s, -0.084 * s, -0.106 * s, -0.044 * s, -0.112 * s, 0.010 * s);
+        path.bezierCurveTo(-0.115 * s, 0.034 * s, -0.112 * s, 0.050 * s, -0.104 * s, 0.056 * s);
+        return path;
+      }
+
+      const designerFrameShape = createCatEyePath(1.0);
+      designerFrameShape.holes.push(createCatEyePath(0.835));
+      const designerFrameGeo = new THREE.ExtrudeGeometry(designerFrameShape, {
+        depth: 0.015, bevelEnabled: true, bevelSegments: 4, steps: 1,
+        bevelSize: 0.006, bevelThickness: 0.006, curveSegments: 24
+      });
+      designerFrameGeo.translate(0, 0, -0.0075);
+
+      const designerLensGeo = new THREE.ExtrudeGeometry(createCatEyePath(0.86), {
+        depth: 0.005, bevelEnabled: true, bevelSegments: 2, steps: 1,
+        bevelSize: 0.002, bevelThickness: 0.003, curveSegments: 24
+      });
+      designerLensGeo.translate(0, 0, -0.0025);
+      const lPos = designerLensGeo.attributes.position, lUv = designerLensGeo.attributes.uv;
+      for (let i = 0; i < lPos.count; i++) {
+        lUv.setXY(i, Math.max(0, Math.min(1, (lPos.getX(i) + 0.12) / 0.26)), Math.max(0, Math.min(1, (lPos.getY(i) + 0.09) / 0.19)));
+      }
+      lUv.needsUpdate = true;
+
+      [-1, 1].forEach((side) => {
+        const sideGroup = new THREE.Group();
+        sideGroup.position.set(side * 0.136, 0, -0.020);
+        sideGroup.rotation.y = side * 0.19;
+        const wrap = new THREE.Group();
+        wrap.scale.x = side;
+        sideGroup.add(wrap);
+
+        wrap.add(castMesh(designerFrameGeo, mats.sunglassFrame));
+        const lens = new THREE.Mesh(designerLensGeo, mats.sunglassLens);
+        lens.position.z = 0.002;
+        wrap.add(lens);
+
+        const wing = castMesh(new THREE.BoxGeometry(0.032, 0.008, 0.006), mats.sunglassGold);
+        wing.position.set(0.114, 0.072, 0.013);
+        wing.rotation.z = 0.12;
+        wrap.add(wing);
+
+        const armCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0.130, 0.064, 0.0),
+          new THREE.Vector3(0.172, 0.060, -0.085),
+          new THREE.Vector3(0.184, 0.044, -0.250)
+        ]);
+        const armGeo = new THREE.TubeGeometry(armCurve, 14, 0.012, 8, false);
+        armGeo.scale(0.65, 1.35, 1.0);
+        wrap.add(castMesh(armGeo, mats.sunglassFrame));
+        sunglassesGroup.add(sideGroup);
+      });
+
+      const lowerBridge = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.040, 0.022, -0.002), new THREE.Vector3(0, 0.032, 0.009), new THREE.Vector3(0.040, 0.022, -0.002)
+      ]);
+      sunglassesGroup.add(castMesh(new THREE.TubeGeometry(lowerBridge, 14, 0.0075, 8, false), mats.sunglassGold));
+      const topBrow = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.056, 0.062, -0.004), new THREE.Vector3(0, 0.070, 0.008), new THREE.Vector3(0.056, 0.062, -0.004)
+      ]);
+      sunglassesGroup.add(castMesh(new THREE.TubeGeometry(topBrow, 14, 0.0055, 8, false), mats.sunglassGold));
+
+      // Hijab Hood Builder
+      function createHijabHoodGeometry(radius, openAngleRad, sx, sy, sz, backBulge) {
+        const geo = new THREE.SphereGeometry(radius, 44, 32, 0, Math.PI * 2, openAngleRad, Math.PI - openAngleRad);
+        geo.rotateX(Math.PI / 2);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+          if (z < 0) {
+            const bf = Math.min(1.0, -z / radius);
+            z -= backBulge * bf * bf;
+            y += backBulge * 0.20 * bf;
+          }
+          if (z > 0.1 && y > 0.15) {
+            const cf = Math.max(0, 1.0 - Math.abs(x) / (radius * 0.85));
+            y += 0.024 * cf;
+            z += 0.014 * cf;
+          }
+          pos.setXYZ(i, x * sx, y * sy, z * sz);
+        }
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      const undercapMesh = castMesh(createHijabHoodGeometry(0.412, 0.96, 1.02, 1.01, 0.98, 0.03), mats.undercapCream);
+      undercapMesh.position.set(0, headCenterY + 0.02, 0.015);
+      rig.head.add(undercapMesh);
+
+      const outerHijabMesh = castMesh(createHijabHoodGeometry(0.452, 1.14, 1.04, 1.05, 1.04, 0.13), mats.hijabChestnut);
+      outerHijabMesh.position.set(0, headCenterY + 0.032, -0.022);
+      rig.head.add(outerHijabMesh);
+
+      const outerRimPts = [];
+      for (let i = 0; i <= 36; i++) {
+        const a = -Math.PI * 0.82 + (i / 36) * (Math.PI * 1.64);
+        outerRimPts.push(new THREE.Vector3(
+          0.422 * Math.sin(a),
+          0.426 * Math.cos(a) + (Math.cos(a) > 0 ? 0.024 * Math.cos(a) : 0),
+          0.155 + 0.06 * Math.cos(a)
+        ));
+      }
+      const outerRimMesh = castMesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outerRimPts), 40, 0.034, 10, false), mats.hijabChestnut);
+      outerRimMesh.position.set(0, headCenterY + 0.024, -0.005);
+      rig.head.add(outerRimMesh);
+
+      // Arms & Sculpted 3D Hands
+      function buildArm(side) {
+        const shoulder = new THREE.Group();
+        shoulder.position.set(side * 0.208, 0.03, 0);
+        rig.torso.add(shoulder);
+        shoulder.add(castMesh(new THREE.SphereGeometry(0.072, 18, 14), mats.dressCream));
+        const upper = castMesh(new THREE.CylinderGeometry(0.066, 0.072, 0.22, 18), mats.dressCream);
+        upper.position.y = -0.11;
+        shoulder.add(upper);
+
+        const elbow = new THREE.Group();
+        elbow.position.y = -0.21;
+        shoulder.add(elbow);
+        elbow.add(castMesh(new THREE.SphereGeometry(0.070, 16, 14), mats.dressCream));
+        const lower = castMesh(new THREE.CylinderGeometry(0.068, 0.094, 0.22, 20), mats.dressCream);
+        lower.position.y = -0.11;
+        elbow.add(lower);
+
+        const hand = new THREE.Group();
+        hand.position.y = -0.22;
+        elbow.add(hand);
+        const wrist = castMesh(new THREE.CylinderGeometry(0.035, 0.039, 0.05, 14), mats.skin);
+        wrist.position.y = -0.015;
+        hand.add(wrist);
+        const palmGeo = new THREE.SphereGeometry(0.054, 18, 14);
+        palmGeo.scale(1.02, 1.05, 0.54);
+        const palm = castMesh(palmGeo, mats.skin);
+        palm.position.y = -0.066;
+        hand.add(palm);
+
+        const fLens = [0.056, 0.066, 0.060, 0.046];
+        for (let f = 0; f < 4; f++) {
+          const fg = new THREE.Group();
+          fg.position.set(-side * (0.035 - f * 0.023), -0.104, 0.002);
+          fg.rotation.z = -side * (0.09 - f * 0.06);
+          const fc = castMesh(new THREE.CylinderGeometry(0.011, 0.009, fLens[f], 10), mats.skin);
+          fc.position.y = -fLens[f] * 0.45;
+          fg.add(fc);
+          const ft = castMesh(new THREE.SphereGeometry(0.0094, 10, 8), mats.skin);
+          ft.position.y = -fLens[f] * 0.92;
+          fg.add(ft);
+          hand.add(fg);
+        }
+        return { shoulder, elbow, hand };
+      }
+
+      const leftArm = buildArm(-1);
+      const rightArm = buildArm(1);
+      rig.leftShoulder = leftArm.shoulder; rig.leftElbow = leftArm.elbow; rig.leftHand = leftArm.hand;
+      rig.rightShoulder = rightArm.shoulder; rig.rightElbow = rightArm.elbow; rig.rightHand = rightArm.hand;
+
+      // Cute TV Remote held in her right hand (character's right = leftArm side -1)
+      const remote = castMesh(new THREE.BoxGeometry(0.042, 0.02, 0.145), roomMats.tvBezel);
+      remote.position.set(0, -0.08, 0.045);
+      remote.rotation.x = 0.25;
+      rig.leftHand.add(remote);
+
+      // Legs & Mary-Jane Flat Shoes
+      function buildLeg(side) {
+        const hip = new THREE.Group();
+        hip.position.set(side * 0.125, 0.24, 0.0);
+        rig.bodyRoot.add(hip);
+        const ankle = castMesh(new THREE.CylinderGeometry(0.050, 0.044, 0.20, 18), mats.dressCream);
+        ankle.position.y = -0.10;
+        hip.add(ankle);
+
+        const shoe = new THREE.Group();
+        shoe.position.set(0, -0.205, 0.032);
+        hip.add(shoe);
+        const sbGeo = new THREE.SphereGeometry(0.072, 20, 16);
+        sbGeo.scale(0.84, 0.48, 1.52);
+        shoe.add(castMesh(sbGeo, mats.shoeCream));
+        const soleGeo = new THREE.CylinderGeometry(0.058, 0.060, 0.016, 18);
+        soleGeo.scale(1.0, 1.0, 1.75);
+        const sole = castMesh(soleGeo, mats.shoeSole);
+        sole.position.y = -0.026;
+        shoe.add(sole);
+        return hip;
+      }
+      rig.leftHip = buildLeg(-1);
+      rig.rightHip = buildLeg(1);
+
+      // Seated TV-Watching Animation Pose
+      function updateSeatedGirlPose(t, meteorProgress) {
+        const breath = Math.sin(t * 2.1);
+        rig.bodyRoot.position.y = 0.0;
+        rig.dressGroup.rotation.x = -0.16;
+
+        // Subtle forward lean as the meteor gets closer to Earth on TV
+        const intrigue = 0.05 + meteorProgress * 0.08;
+        rig.torso.rotation.x = intrigue + breath * 0.018;
+        rig.torso.rotation.z = Math.sin(t * 0.85) * 0.022;
+
+        // Head subtly tracks the meteor moving from upper-left to lower-right on the TV!
+        rig.head.rotation.y = (0.5 - meteorProgress) * 0.20 + Math.sin(t * 0.9) * 0.03;
+        rig.head.rotation.x = -0.04 + (meteorProgress - 0.3) * 0.08;
+        rig.head.rotation.z = Math.sin(t * 1.1) * 0.035;
+
+        // Seated legs resting forward on the plush sofa cushion
+        rig.leftHip.rotation.x = -1.24 + Math.sin(t * 1.4) * 0.04;
+        rig.leftHip.rotation.z = -0.16;
+        rig.rightHip.rotation.x = -1.24 - Math.sin(t * 1.4 + 0.6) * 0.04;
+        rig.rightHip.rotation.z = 0.16;
+
+        // Right arm holding TV remote pointed casually toward TV
+        rig.leftShoulder.rotation.x = -0.46;
+        rig.leftShoulder.rotation.z = -0.14;
+        rig.leftElbow.rotation.x = -0.82 + Math.sin(t * 1.8) * 0.04;
+        rig.leftElbow.rotation.z = 0.18;
+        rig.leftHand.rotation.y = 0.35;
+
+        // Left arm resting comfortably on her lap
+        rig.rightShoulder.rotation.x = -0.36;
+        rig.rightShoulder.rotation.z = 0.16;
+        rig.rightElbow.rotation.x = -0.78;
+        rig.rightElbow.rotation.z = -0.26;
+        rig.rightHand.rotation.y = -0.45;
+
+        rig.hijabTail.rotation.x = 0.08 + Math.sin(t * 1.9) * 0.02;
+      }
+
+      // =========================================================================
+      // 5. LOCKED OVER-THE-SHOULDER CAMERA PERSPECTIVE (No Orbit / No Scroll)
+      // =========================================================================
+      const LOCKED_CAM_POS = new THREE.Vector3(0.88, 1.98, 3.10);
+      const LOCKED_CAM_TARGET = new THREE.Vector3(-0.22, 1.38, -1.65);
+
+      camera.position.copy(LOCKED_CAM_POS);
+      camera.lookAt(LOCKED_CAM_TARGET);
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // =========================================================================
+      // 6. MAIN ANIMATION LOOP (Renders Live 3D Meteor to TV, Then Living Room)
+      // =========================================================================
+      let lastTime = performance.now() * 0.001;
+      let meteorProgress = 0.25;
+      const METEOR_LOOP_SEC = 16.0;
+      const tvMeteorPos = new THREE.Vector3();
+      let hudUpdateAccum = 0;
+
+      function animate() {
+        requestAnimationFrame(animate);
+
+        const now = performance.now() * 0.001;
+        const dt = Math.min(0.05, now - lastTime);
+        lastTime = now;
+
+        // 1. Animate 3D Space Meteor approaching Earth inside the TV scene
+        meteorProgress = (meteorProgress + dt / METEOR_LOOP_SEC) % 1.0;
+        const eased = Math.pow(meteorProgress, 1.18);
+        tvMeteorPos.lerpVectors(TV_TRAJ_START, TV_TRAJ_IMPACT, eased);
+        tvMeteorGroup.position.copy(tvMeteorPos);
+
+        tvMeteorRock.rotation.x += dt * 0.45;
+        tvMeteorRock.rotation.y += dt * 0.62;
+        tvEarthMesh.rotation.y += dt * 0.05;
+        tvCloudMesh.rotation.y += dt * 0.07;
+
+        const fadeIn = Math.min(meteorProgress / 0.07, 1.0);
+        const fadeOut = meteorProgress > 0.91 ? Math.max(0, 1.0 - (meteorProgress - 0.91) / 0.06) : 1.0;
+        const vis = fadeIn * fadeOut;
+
+        let flash = 0.0;
+        if (meteorProgress > 0.89) {
+          flash = Math.sin(((meteorProgress - 0.89) / 0.11) * Math.PI);
+          tvImpactFlash.material.opacity = flash * 0.95;
+          const sc = 1.5 + flash * 11.5;
+          tvImpactFlash.scale.set(sc, sc, 1);
+        } else {
+          tvImpactFlash.material.opacity = 0.0;
+        }
+
+        tvMeteorMat.uniforms.uOpacity.value = vis;
+        tvTailCore.mat.uniforms.uTime.value = now;
+        tvTailCore.mat.uniforms.uOpacity.value = tvTailCore.baseOpacity * vis;
+        tvTailFire.mat.uniforms.uTime.value = now;
+        tvTailFire.mat.uniforms.uOpacity.value = tvTailFire.baseOpacity * vis;
+        tvTailIon.mat.uniforms.uTime.value = now;
+        tvTailIon.mat.uniforms.uOpacity.value = tvTailIon.baseOpacity * vis;
+        tvWakeGlow.material.opacity = 0.75 * vis;
+
+        tvEarthMat.uniforms.uMeteorPos.value.copy(tvMeteorPos);
+        tvEarthMat.uniforms.uFlash.value = flash;
+
+        // Refresh Breaking News HUD overlay ~15 times/sec for crisp live distance readout
+        hudUpdateAccum += dt;
+        if (hudUpdateAccum > 0.065) {
+          hudUpdateAccum = 0;
+          updateTvBroadcastHud(meteorProgress, now);
+        }
+
+        // Dynamic TV glow color in the living room reacts to the meteor's fire & impact flash
+        const fireBlend = Math.min(1.0, meteorProgress * 0.85 + flash * 0.8);
+        tvGlowLight.color.setRGB(
+          0.42 + fireBlend * 0.58,
+          0.62 + fireBlend * 0.08 - meteorProgress * 0.15,
+          1.0 - fireBlend * 0.72
+        );
+        tvGlowLight.intensity = 1.35 + Math.sin(now * 8.0) * 0.08 + flash * 1.65;
+
+        // 2. Render TV 3D Space Scene into offscreen WebGLRenderTarget
+        renderer.setRenderTarget(tvRenderTarget);
+        renderer.render(tvScene, tvCamera);
+        renderer.setRenderTarget(null);
+
+        // 3. Animate Seated Girl (Camera stays locked to this exact perspective)
+        updateSeatedGirlPose(now, meteorProgress);
+
+        // 4. Render Main Living Room Scene
+        renderer.render(scene, camera);
+      }
+
+      window.onload = function () {
+        updateTvBroadcastHud(meteorProgress, 0);
+        animate();
+      };
+    })();
+  </script>
+</body>
+</html>

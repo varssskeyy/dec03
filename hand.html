@@ -1,0 +1,1961 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>First-Person POV Hands — Natural Human Action Studio</title>
+    <!-- Tailwind CSS for clean minimalist responsive UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #ece6de;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            user-select: none;
+            touch-action: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+        }
+        #canvas-container.inspect-cursor {
+            cursor: grab;
+        }
+        #canvas-container.inspect-cursor:active {
+            cursor: grabbing;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .frosted-dock {
+            background: rgba(255, 253, 250, 0.78);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(164, 142, 122, 0.22);
+            box-shadow: 0 12px 38px rgba(84, 66, 50, 0.12);
+        }
+        .pill-btn {
+            transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+            white-space: nowrap;
+        }
+        .pill-btn:hover {
+            background-color: rgba(182, 146, 116, 0.14);
+            border-color: rgba(165, 128, 96, 0.38);
+            color: #291f17;
+        }
+        .pill-btn:active {
+            transform: scale(0.97);
+        }
+        .pill-btn.active {
+            background-color: rgba(196, 146, 102, 0.22);
+            border-color: rgba(176, 122, 76, 0.56);
+            color: #3a2414;
+            font-weight: 500;
+        }
+        input[type="range"].elbow-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(145, 118, 96, 0.24);
+            outline: none;
+        }
+        input[type="range"].elbow-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #b78154;
+            border: 2px solid #fffdf9;
+            box-shadow: 0 1px 4px rgba(60, 42, 26, 0.28);
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+        input[type="range"].elbow-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.14);
+        }
+        input[type="range"].elbow-slider::-moz-range-thumb {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #b78154;
+            border: 2px solid #fffdf9;
+            box-shadow: 0 1px 4px rgba(60, 42, 26, 0.28);
+            cursor: pointer;
+        }
+        @keyframes fadeOut {
+            from { opacity: 1; }
+            to { opacity: 0; pointer-events: none; }
+        }
+        .loader-hidden {
+            animation: fadeOut 0.5s ease forwards;
+        }
+    </style>
+</head>
+<body class="text-stone-800">
+
+    <!-- Fullscreen 3D Viewport -->
+    <div id="canvas-container" aria-label="Interactive 3D Realistic Human Hand and Action Studio"></div>
+
+    <!-- Subtle Soft Sunlit Edge Vignette -->
+    <div class="fixed inset-0 pointer-events-none z-10"
+         style="background: radial-gradient(ellipse at center, rgba(255,252,248,0) 64%, rgba(168,148,130,0.18) 100%);">
+    </div>
+
+    <!-- Clean Loading Overlay -->
+    <div id="loader" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#f1ebe4]">
+        <div class="w-8 h-8 rounded-full border-2 border-stone-300 border-t-amber-700/70 animate-spin mb-3"></div>
+        <p class="text-[11px] tracking-[0.22em] uppercase text-stone-500">Preparing Human Studio</p>
+    </div>
+
+    <!-- Subtle Top-Left Live Phase Pill -->
+    <div class="fixed top-4 left-4 z-20 pointer-events-none">
+        <div class="frosted-dock rounded-full px-3.5 py-1.5 flex items-center gap-2.5">
+            <span id="status-dot" class="w-2 h-2 rounded-full bg-amber-600/75 transition-colors duration-300"></span>
+            <span id="status-label" class="text-[11px] font-medium tracking-wide text-stone-700">Cake Cut — Relaxed Approach</span>
+            <span id="timer-label" class="text-[10px] text-stone-500 tabular-nums border-l border-stone-400/25 pl-2">0.0s</span>
+        </div>
+    </div>
+
+    <!-- Inspect Orbit Hint (Visible only in Inspect Mode) -->
+    <div id="inspect-hint" class="fixed top-4 right-4 z-20 pointer-events-none opacity-0 transition-opacity duration-300">
+        <div class="frosted-dock rounded-full px-3.5 py-1.5 text-[11px] tracking-wide text-stone-600 flex items-center gap-2">
+            <span>Inspect Orbit</span>
+            <span class="opacity-40">&bull;</span>
+            <span>Drag to rotate &amp; scroll to zoom</span>
+        </div>
+    </div>
+
+    <!-- Minimalist Light Frosted-Glass Floating Dock (Bottom Center) -->
+    <footer class="fixed bottom-3.5 sm:bottom-5 left-1/2 -translate-x-1/2 z-20 w-[calc(100vw-1.5rem)] max-w-4xl">
+        <div class="frosted-dock rounded-2xl sm:rounded-3xl px-3.5 py-2.5 sm:px-5 sm:py-3 flex flex-col gap-2.5">
+
+            <!-- Row 1: Action Presets -->
+            <div class="flex flex-wrap items-center justify-center gap-1.5">
+                <button data-action="cake_cut" type="button"
+                        class="action-btn pill-btn active rounded-full px-3 py-1.5 text-[11px] border border-stone-400/30 text-stone-700 cursor-pointer">
+                    Cake Cut
+                </button>
+                <button data-action="turn_hand" type="button"
+                        class="action-btn pill-btn rounded-full px-3 py-1.5 text-[11px] border border-stone-400/30 text-stone-700 cursor-pointer">
+                    Turn Hand
+                </button>
+                <button data-action="wave" type="button"
+                        class="action-btn pill-btn rounded-full px-3 py-1.5 text-[11px] border border-stone-400/30 text-stone-700 cursor-pointer">
+                    Wave
+                </button>
+                <button data-action="reach" type="button"
+                        class="action-btn pill-btn rounded-full px-3 py-1.5 text-[11px] border border-stone-400/30 text-stone-700 cursor-pointer">
+                    Reach &amp; Present
+                </button>
+                <button data-action="thumbs_up" type="button"
+                        class="action-btn pill-btn rounded-full px-3 py-1.5 text-[11px] border border-stone-400/30 text-stone-700 cursor-pointer">
+                    Thumbs Up
+                </button>
+                <button data-action="heart" type="button"
+                        class="action-btn pill-btn rounded-full px-3 py-1.5 text-[11px] border border-stone-400/30 text-stone-700 cursor-pointer">
+                    Heart
+                </button>
+                <button data-action="prayer" type="button"
+                        class="action-btn pill-btn rounded-full px-3 py-1.5 text-[11px] border border-stone-400/30 text-stone-700 cursor-pointer">
+                    Prayer
+                </button>
+            </div>
+
+            <!-- Subtle Hairline Divider / Cake Cut Progress -->
+            <div class="w-full h-[2px] bg-stone-400/20 rounded-full overflow-hidden">
+                <div id="progress-fill" class="h-full bg-amber-600/75 transition-[width] duration-75 ease-linear" style="width: 0%;"></div>
+            </div>
+
+            <!-- Row 2: Hands Mode, Walk Sway, Elbow Slider & POV / Inspect -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+                <!-- Left Toggles: 1 Hand / 2 Hands & Walk Sway -->
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-hands" type="button"
+                            class="pill-btn rounded-full px-3 py-1.5 text-[11px] border border-stone-400/30 text-stone-700 cursor-pointer">
+                        <span id="hands-label">1 Hand (Cutting)</span>
+                    </button>
+                    <button id="btn-walk" type="button"
+                            class="pill-btn rounded-full px-3 py-1.5 text-[11px] border border-stone-400/30 text-stone-700 cursor-pointer">
+                        Walk Sway
+                    </button>
+                </div>
+
+                <!-- Center: Real-Time Elbow Bend Slider (0° to 115°) -->
+                <div class="flex items-center gap-2 flex-1 min-w-[165px] max-w-[230px]">
+                    <label for="elbow-slider" class="text-[11px] font-medium text-stone-600 whitespace-nowrap">
+                        Elbow
+                    </label>
+                    <input id="elbow-slider" type="range" min="0" max="115" step="1" value="62"
+                           class="elbow-slider flex-1 cursor-pointer" aria-label="Elbow Bend Angle">
+                    <span id="elbow-value" class="text-[11px] font-medium text-stone-700 tabular-nums w-8 text-right">62&deg;</span>
+                </div>
+
+                <!-- Right: POV / Inspect Camera Toggle -->
+                <button id="btn-camera" type="button"
+                        class="pill-btn rounded-full px-3.5 py-1.5 text-[11px] border border-stone-400/35 text-stone-700 flex items-center gap-1.5 cursor-pointer">
+                    <svg class="w-3.5 h-3.5 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/>
+                        <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                    <span id="camera-label">POV / Inspect</span>
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * ============================================================================
+         * REALISTIC FIRST-PERSON HUMAN HAND & NATURAL ACTION STUDIO (Three.js r128)
+         *
+         * Key Features:
+         * 1. Slender, lifelike human anatomy using continuous THREE.SkinnedMesh +
+         *    THREE.Skeleton (Shoulder -> UpperArm -> Elbow -> ForearmTwist -> Wrist -> Palm)
+         *    plus seamless 3-bone skinned fingers and curved pale-pink fingernails.
+         * 2. Warm sunlit indoor studio with photographic warm skin (#E5B698) and
+         *    delicate rosy fingertip/knuckle/palm blush (#DA957E).
+         * 3. Default Single-Hand Cake Cutting Mode + seamless 1-Hand / 2-Hand toggle.
+         * 4. Overlapping biomechanical motion engine: Elbow leads -> Forearm/Wrist
+         *    follow with slight natural delay -> Fingers settle softly last.
+         * 5. Natural Action Presets: Cake Cut (2.5s relaxed lean-in -> dip -> polite
+         *    culinary silver cake knife pickup -> realistic slicing arc with subtle
+         *    sawing micro-motion), Turn Hand, Wave, Reach & Present, Thumbs Up,
+         *    Heart (2 Hands), and Prayer (2 Hands).
+         * 6. Optional Walk Sway cadence (figure-8 eye bob & subtle arm swing) and
+         *    POV / Inspect 360° Orbit camera toggle.
+         * ============================================================================
+         */
+
+        let scene, camera, renderer, clock;
+        let bodyGroup, leftArm, rightArm, cakeKnifeGroup;
+        let orbitState;
+
+        const state = {
+            // Active action preset: 'cake_cut' | 'turn_hand' | 'wave' | 'reach' | 'thumbs_up' | 'heart' | 'prayer'
+            action: 'cake_cut',
+            actionTime: 0,
+
+            // 1 Hand (default for cutting) vs 2 Hands
+            twoHands: false,
+            leftHandPresence: 0, // Smoothly interpolated 0 (hidden/down) -> 1 (active in frame)
+
+            // Walk Sway toggle (figure-8 step cadence)
+            walkSway: false,
+            walkBlend: 0,
+
+            // Manual Elbow slider override (automatically releases when picking a new action)
+            manualElbowOverride: false,
+            manualElbowDeg: 62,
+
+            // Camera Mode: 'pov' | 'inspect'
+            cameraMode: 'pov',
+            cameraBlend: 0,
+
+            // Smooth mouse/touch look parallax (POV mode)
+            pointerTargetX: 0,
+            pointerTargetY: 0,
+            pointerX: 0,
+            pointerY: 0,
+
+            // Smooth body forward lean (for Cake Cut & Reach)
+            bodyLean: 0
+        };
+
+        const ui = {};
+
+        /**
+         * ============================================================================
+         * 1. BRIGHT SUNLIT STUDIO PMREM ENVIRONMENT & LIGHTING
+         * Clean soft warm-cream/light-gray studio so human skin looks photographic.
+         * ============================================================================
+         */
+        function createSunlitStudioEnvironment(renderer) {
+            const pmrem = new THREE.PMREMGenerator(renderer);
+            pmrem.compileEquirectangularShader();
+
+            const envScene = new THREE.Scene();
+            envScene.background = new THREE.Color(0xf0eae3);
+
+            // Overhead diffused skylight
+            const skyPanel = new THREE.Mesh(
+                new THREE.PlaneGeometry(16, 16),
+                new THREE.MeshBasicMaterial({ color: 0xfffcf7, side: THREE.DoubleSide })
+            );
+            skyPanel.position.set(0, 8, -1);
+            skyPanel.rotation.x = Math.PI / 2;
+            envScene.add(skyPanel);
+
+            // Soft sunlit window key softbox (upper right)
+            const windowPanel = new THREE.Mesh(
+                new THREE.PlaneGeometry(7, 9),
+                new THREE.MeshBasicMaterial({ color: 0xfff6e8, side: THREE.DoubleSide })
+            );
+            windowPanel.position.set(7, 4, 2.5);
+            windowPanel.lookAt(0, 0, -0.5);
+            envScene.add(windowPanel);
+
+            // Warm peach-cream fill bounce wall (left)
+            const bounceWall = new THREE.Mesh(
+                new THREE.PlaneGeometry(8, 8),
+                new THREE.MeshBasicMaterial({ color: 0xfbe5d6, side: THREE.DoubleSide })
+            );
+            bounceWall.position.set(-7, 2.2, 1.5);
+            bounceWall.lookAt(0, 0, -0.5);
+            envScene.add(bounceWall);
+
+            // Soft warm linen floor bounce
+            const floorPanel = new THREE.Mesh(
+                new THREE.PlaneGeometry(14, 14),
+                new THREE.MeshBasicMaterial({ color: 0xeae0d4, side: THREE.DoubleSide })
+            );
+            floorPanel.position.set(0, -6, -1);
+            floorPanel.rotation.x = -Math.PI / 2;
+            envScene.add(floorPanel);
+
+            const rt = pmrem.fromScene(envScene, 0.04);
+            pmrem.dispose();
+            return rt.texture;
+        }
+
+        function createSunlitBackdropTexture() {
+            const w = 512, h = 512;
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+
+            // Clean soft light-gray / warm-cream sunlit studio gradient
+            const grad = ctx.createLinearGradient(0, 0, 0, h);
+            grad.addColorStop(0.00, '#faf7f2');
+            grad.addColorStop(0.45, '#f2ede6');
+            grad.addColorStop(0.82, '#e6dfd6');
+            grad.addColorStop(1.00, '#dcd4ca');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, w, h);
+
+            // Gentle sunlit window glow upper-right
+            const sun = ctx.createRadialGradient(w * 0.74, h * 0.26, 16, w * 0.74, h * 0.26, w * 0.45);
+            sun.addColorStop(0, 'rgba(255, 251, 242, 0.62)');
+            sun.addColorStop(1, 'rgba(255, 251, 242, 0)');
+            ctx.fillStyle = sun;
+            ctx.fillRect(0, 0, w, h);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+
+        function buildSunlitStudio() {
+            const dome = new THREE.Mesh(
+                new THREE.SphereGeometry(14, 32, 24),
+                new THREE.MeshBasicMaterial({ map: createSunlitBackdropTexture(), side: THREE.BackSide })
+            );
+            scene.add(dome);
+
+            // Soft warm linen table plane below for natural grounded shadows
+            const tablePlane = new THREE.Mesh(
+                new THREE.CircleGeometry(4.5, 48),
+                new THREE.MeshStandardMaterial({
+                    color: 0xf1ebe3,
+                    roughness: 0.88,
+                    metalness: 0.0
+                })
+            );
+            tablePlane.rotation.x = -Math.PI / 2;
+            tablePlane.position.y = -0.64;
+            tablePlane.receiveShadow = true;
+            scene.add(tablePlane);
+
+            // 1. Soft Daylight Hemisphere Ambient
+            const hemi = new THREE.HemisphereLight(0xfffcf5, 0xf3d1be, 0.82);
+            scene.add(hemi);
+
+            // 2. Soft Warm Key Light (upper-right window sunlight)
+            const keyLight = new THREE.DirectionalLight(0xfff7ea, 1.12);
+            keyLight.position.set(2.3, 2.9, 1.7);
+            keyLight.castShadow = true;
+            keyLight.shadow.mapSize.set(2048, 2048);
+            keyLight.shadow.camera.near = 0.2;
+            keyLight.shadow.camera.far = 7.5;
+            const d = 0.95;
+            keyLight.shadow.camera.left = -d;
+            keyLight.shadow.camera.right = d;
+            keyLight.shadow.camera.top = d;
+            keyLight.shadow.camera.bottom = -d;
+            keyLight.shadow.bias = -0.0005;
+            keyLight.shadow.radius = 4;
+            scene.add(keyLight);
+
+            // 3. Warm Peach Bounce Fill (left side)
+            const fillLight = new THREE.DirectionalLight(0xffdcc7, 0.60);
+            fillLight.position.set(-2.4, 1.3, 1.1);
+            scene.add(fillLight);
+
+            // 4. Gentle Rim Light (overhead-back for clean contour & silver blade glint)
+            const rimLight = new THREE.DirectionalLight(0xfff4e3, 0.52);
+            rimLight.position.set(-0.5, 2.1, -2.5);
+            scene.add(rimLight);
+        }
+
+        /**
+         * ============================================================================
+         * 2. PHOTOGRAPHIC HEALTHY HUMAN SKIN & NATURAL NAIL PROCEDURAL TEXTURES
+         * Warm peach-tan (#E5B698), delicate rosy blush (#DA957E) at fingertips,
+         * knuckles & palm, ultra-subtle pores and soft palmar creases.
+         * ============================================================================
+         */
+        function createHealthySkinTextures() {
+            const size = 1024;
+
+            // --- A. ALBEDO MAP ---
+            const diffCanvas = document.createElement('canvas');
+            diffCanvas.width = size;
+            diffCanvas.height = size;
+            const ctx = diffCanvas.getContext('2d');
+
+            const baseGrad = ctx.createLinearGradient(0, 0, 0, size);
+            baseGrad.addColorStop(0.00, '#e1b192'); // Upper arm
+            baseGrad.addColorStop(0.45, '#e3b395'); // Elbow & forearm
+            baseGrad.addColorStop(0.73, '#e5b698'); // Wrist & hand (#E5B698)
+            baseGrad.addColorStop(0.87, '#e2ab90'); // Soft rosy knuckle zone
+            baseGrad.addColorStop(1.00, '#da957e'); // Delicate rosy fingertips (#DA957E)
+            ctx.fillStyle = baseGrad;
+            ctx.fillRect(0, 0, size, size);
+
+            // Ultra-soft organic tonal variation (healthy living skin, zero blotchiness)
+            for (let i = 0; i < 520; i++) {
+                const x = Math.random() * size;
+                const y = Math.random() * size;
+                const r = 18 + Math.random() * 52;
+                const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+                if (Math.random() < 0.55) {
+                    g.addColorStop(0, 'rgba(218, 149, 126, 0.038)');
+                    g.addColorStop(1, 'rgba(218, 149, 126, 0)');
+                } else {
+                    g.addColorStop(0, 'rgba(250, 224, 205, 0.035)');
+                    g.addColorStop(1, 'rgba(250, 224, 205, 0)');
+                }
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Soft warm rosy blush at palm underside, knuckles & fingertips
+            const palmBlush = ctx.createRadialGradient(size * 0.75, size * 0.76, 15, size * 0.75, size * 0.76, size * 0.16);
+            palmBlush.addColorStop(0, 'rgba(218, 149, 126, 0.16)');
+            palmBlush.addColorStop(1, 'rgba(218, 149, 126, 0)');
+            ctx.fillStyle = palmBlush;
+            ctx.fillRect(0, size * 0.58, size, size * 0.34);
+
+            [0.78, 0.89, 0.96].forEach((vPos, idx) => {
+                const y = vPos * size;
+                const band = ctx.createLinearGradient(0, y - 42, 0, y + 42);
+                const alpha = idx === 2 ? 0.14 : 0.065;
+                band.addColorStop(0, 'rgba(218, 149, 126, 0)');
+                band.addColorStop(0.5, `rgba(218, 149, 126, ${alpha})`);
+                band.addColorStop(1, 'rgba(218, 149, 126, 0)');
+                ctx.fillStyle = band;
+                ctx.fillRect(0, y - 42, size, 84);
+            });
+
+            // Soft, delicate palmar & wrist creases (underside u ~ 0.58..0.92)
+            ctx.save();
+            ctx.strokeStyle = 'rgba(184, 120, 98, 0.16)';
+            ctx.lineCap = 'round';
+            for (let w = 0; w < 2; w++) {
+                ctx.lineWidth = 1.8;
+                const y = size * (0.68 + w * 0.011);
+                ctx.beginPath();
+                ctx.moveTo(size * 0.58, y);
+                ctx.quadraticCurveTo(size * 0.75, y + 4, size * 0.92, y);
+                ctx.stroke();
+            }
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.moveTo(size * 0.63, size * 0.735);
+            ctx.quadraticCurveTo(size * 0.75, size * 0.78, size * 0.87, size * 0.765);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(size * 0.66, size * 0.77);
+            ctx.quadraticCurveTo(size * 0.76, size * 0.815, size * 0.85, size * 0.805);
+            ctx.stroke();
+            ctx.restore();
+
+            // Very fine subtle skin micro-pores
+            for (let i = 0; i < 4800; i++) {
+                const x = Math.random() * size;
+                const y = Math.random() * size;
+                const a = 0.012 + Math.random() * 0.018;
+                ctx.fillStyle = Math.random() > 0.45
+                    ? `rgba(188, 134, 108, ${a})`
+                    : `rgba(255, 240, 228, ${a})`;
+                ctx.fillRect(x, y, 1.2, 1.2);
+            }
+
+            // --- B. ULTRA-SUBTLE MICRO-PORE BUMP MAP (ZERO NOISY LUMPS) ---
+            const bumpCanvas = document.createElement('canvas');
+            bumpCanvas.width = size;
+            bumpCanvas.height = size;
+            const bCtx = bumpCanvas.getContext('2d');
+            bCtx.fillStyle = '#808080';
+            bCtx.fillRect(0, 0, size, size);
+
+            for (let i = 0; i < 10000; i++) {
+                const x = Math.random() * size;
+                const y = Math.random() * size;
+                const s = 123 + Math.floor(Math.random() * 10);
+                bCtx.fillStyle = `rgb(${s},${s},${s})`;
+                bCtx.fillRect(x, y, 1.4, 1.4);
+            }
+
+            // Very gentle skin lines at wrist and knuckles
+            bCtx.strokeStyle = 'rgba(110, 110, 110, 0.20)';
+            [0.68, 0.79, 0.89].forEach((vPos) => {
+                const cy = vPos * size;
+                for (let k = 0; k < 3; k++) {
+                    const yOff = cy + (k - 1) * 4.5;
+                    bCtx.lineWidth = 0.9;
+                    bCtx.beginPath();
+                    bCtx.moveTo(0, yOff);
+                    for (let x = 0; x <= size; x += 64) {
+                        bCtx.lineTo(x, yOff + Math.sin(x * 0.02 + k) * 1.1);
+                    }
+                    bCtx.stroke();
+                }
+            });
+
+            const diffTex = new THREE.CanvasTexture(diffCanvas);
+            diffTex.encoding = THREE.sRGBEncoding;
+            diffTex.wrapS = THREE.RepeatWrapping;
+            diffTex.wrapT = THREE.RepeatWrapping;
+
+            const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+            bumpTex.wrapS = THREE.RepeatWrapping;
+            bumpTex.wrapT = THREE.RepeatWrapping;
+
+            return { diffTex, bumpTex };
+        }
+
+        function createNaturalNailTexture() {
+            const w = 256, h = 256;
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+
+            const grad = ctx.createLinearGradient(0, 0, 0, h);
+            grad.addColorStop(0.00, '#eec5b9'); // Clean cuticle
+            grad.addColorStop(0.24, '#f5ccc2'); // Soft pale-pink nail bed
+            grad.addColorStop(0.79, '#efbfb3');
+            grad.addColorStop(0.87, '#fbf7f2'); // Natural clean ivory tip
+            grad.addColorStop(1.00, '#f7f1ea');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, w, h);
+
+            // Delicate pale lunula crescent
+            const lunula = ctx.createRadialGradient(w * 0.5, h * 0.04, 4, w * 0.5, h * 0.04, w * 0.34);
+            lunula.addColorStop(0, 'rgba(255, 250, 246, 0.80)');
+            lunula.addColorStop(0.7, 'rgba(252, 242, 236, 0.25)');
+            lunula.addColorStop(1, 'rgba(252, 242, 236, 0)');
+            ctx.fillStyle = lunula;
+            ctx.beginPath();
+            ctx.arc(w * 0.5, h * 0.04, w * 0.36, 0, Math.PI * 2);
+            ctx.fill();
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+
+        function createPearlIvoryTexture() {
+            const size = 256;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+
+            const grad = ctx.createLinearGradient(0, 0, size, size);
+            grad.addColorStop(0, '#fcf8f2');
+            grad.addColorStop(0.5, '#f2eadc');
+            grad.addColorStop(1, '#fdfaf5');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, size, size);
+
+            for (let i = 0; i < 48; i++) {
+                ctx.strokeStyle = i % 2 === 0 ? 'rgba(255, 255, 252, 0.45)' : 'rgba(222, 206, 184, 0.20)';
+                ctx.lineWidth = 2 + Math.random() * 3.5;
+                ctx.beginPath();
+                const y = Math.random() * size;
+                ctx.moveTo(0, y);
+                ctx.bezierCurveTo(size * 0.35, y + (Math.random() - 0.5) * 20, size * 0.7, y + (Math.random() - 0.5) * 20, size, y);
+                ctx.stroke();
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+
+        /**
+         * ============================================================================
+         * 3. CONTINUOUS SKINNED HUMAN ARM (SLENDER LIFELIKE PROPORTIONS)
+         * Shoulder -> UpperArm -> Bendable Elbow -> ForearmTwist -> Slender Wrist -> Palm
+         * ============================================================================
+         */
+        function createSkinnedArmMesh(side, skinMat) {
+            const Z_SHOULDER =  0.04;
+            const Z_ELBOW    = -0.280;
+            const Z_MID_ARM  = -0.390;
+            const Z_WRIST    = -0.525;
+            const Z_PALM_MID = -0.573;
+            const Z_KNUCKLES = -0.618;
+
+            const upperArmBone = new THREE.Bone();
+            upperArmBone.position.set(0, 0, 0);
+
+            const elbowBone = new THREE.Bone();
+            elbowBone.position.set(0, 0, Z_ELBOW);
+            upperArmBone.add(elbowBone);
+
+            const forearmTwistBone = new THREE.Bone();
+            forearmTwistBone.position.set(0, 0, Z_MID_ARM - Z_ELBOW);
+            elbowBone.add(forearmTwistBone);
+
+            const wristBone = new THREE.Bone();
+            wristBone.position.set(0, 0, Z_WRIST - Z_MID_ARM);
+            forearmTwistBone.add(wristBone);
+
+            const palmBone = new THREE.Bone();
+            palmBone.position.set(0, 0, Z_PALM_MID - Z_WRIST);
+            wristBone.add(palmBone);
+
+            const bones = [upperArmBone, elbowBone, forearmTwistBone, wristBone, palmBone];
+
+            const segsZ = 98;
+            const segsR = 40;
+            const positions = [];
+            const uvs = [];
+            const skinIndices = [];
+            const skinWeights = [];
+            const indices = [];
+
+            function smoothStep01(x, edge0, edge1) {
+                const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
+                return t * t * (3 - 2 * t);
+            }
+
+            for (let iz = 0; iz <= segsZ; iz++) {
+                const uZ = iz / segsZ;
+                const z = THREE.MathUtils.lerp(Z_SHOULDER, Z_KNUCKLES, uZ);
+
+                let rx, ry, cy = 0;
+                let flatBack = 0;
+                let palmT = 0;
+
+                if (z >= Z_ELBOW) {
+                    // Slender natural upper arm
+                    const t = (Z_SHOULDER - z) / (Z_SHOULDER - Z_ELBOW);
+                    const bicepSwell = Math.sin(t * Math.PI) * 0.0052;
+                    rx = THREE.MathUtils.lerp(0.050, 0.036, t) + bicepSwell * 0.45;
+                    ry = THREE.MathUtils.lerp(0.052, 0.037, t) + bicepSwell * 0.85;
+                    if (t < 0.08) {
+                        const cap = smoothStep01(t, 0, 0.08);
+                        rx *= (0.4 + 0.6 * cap);
+                        ry *= (0.4 + 0.6 * cap);
+                    }
+                } else if (z >= Z_WRIST) {
+                    // Graceful tapering forearm to slender anatomical oval wrist
+                    const t = (Z_ELBOW - z) / (Z_ELBOW - Z_WRIST);
+                    const forearmContour = Math.sin(Math.pow(t, 0.74) * Math.PI) * 0.0072;
+                    rx = THREE.MathUtils.lerp(0.036, 0.0242, t) + forearmContour * 0.82;
+                    ry = THREE.MathUtils.lerp(0.037, 0.0158, t) + forearmContour * 0.68;
+                    flatBack = THREE.MathUtils.lerp(0.0, 0.12, smoothStep01(t, 0.72, 1.0));
+                } else {
+                    // Softly contoured palm from slender wrist to metacarpal knuckle arch
+                    palmT = (Z_WRIST - z) / (Z_WRIST - Z_KNUCKLES);
+                    const widthCurve = smoothStep01(palmT, 0.0, 0.84);
+                    const knuckleTaper = 1.0 - 0.11 * Math.pow(Math.max(0, palmT - 0.84) / 0.16, 2);
+                    rx = THREE.MathUtils.lerp(0.0242, 0.0382, widthCurve) * knuckleTaper;
+                    ry = THREE.MathUtils.lerp(0.0158, 0.0118, palmT);
+                    cy = -Math.sin(palmT * Math.PI) * 0.0020;
+                    flatBack = 0.18 * Math.sin(palmT * Math.PI * 0.85);
+                }
+
+                // Smooth wide bend zones for organic elbow, forearm twist, and wrist deformation
+                const wAfterElbow   = smoothStep01(-z, -Z_ELBOW - 0.054, -Z_ELBOW + 0.054);
+                const wAfterTwist   = smoothStep01(-z, -Z_MID_ARM - 0.088, -Z_MID_ARM + 0.088);
+                const wAfterWrist   = smoothStep01(-z, -Z_WRIST - 0.026, -Z_WRIST + 0.026);
+                const wAfterPalmMid = smoothStep01(-z, -Z_PALM_MID - 0.020, -Z_PALM_MID + 0.020);
+
+                const w0 = 1.0 - wAfterElbow;
+                const w1 = wAfterElbow * (1.0 - wAfterTwist);
+                const w2 = wAfterElbow * wAfterTwist * (1.0 - wAfterWrist);
+                const w3 = wAfterElbow * wAfterTwist * wAfterWrist * (1.0 - wAfterPalmMid);
+                const w4 = wAfterElbow * wAfterTwist * wAfterWrist * wAfterPalmMid;
+
+                const rawPairs = [
+                    [0, w0], [1, w1], [2, w2], [3, w3], [4, w4]
+                ].sort((a, b) => b[1] - a[1]).slice(0, 4);
+
+                const wSum = rawPairs.reduce((acc, p) => acc + p[1], 0) || 1;
+                const idx4 = rawPairs.map(p => p[0]);
+                const wgt4 = rawPairs.map(p => p[1] / wSum);
+
+                for (let ir = 0; ir <= segsR; ir++) {
+                    const uR = ir / segsR;
+                    const theta = uR * Math.PI * 2;
+                    const cosT = Math.cos(theta);
+                    const sinT = Math.sin(theta);
+
+                    const sCos = Math.sign(cosT) * Math.pow(Math.abs(cosT), 0.90);
+                    const sSin = Math.sign(sinT) * Math.pow(Math.abs(sinT), 0.94);
+
+                    let x = sCos * rx;
+                    let y = cy + sSin * ry;
+
+                    // Soft anatomical elbow contour
+                    const elbowDist = Math.abs(z - Z_ELBOW);
+                    if (elbowDist < 0.044 && sinT < -0.2) {
+                        const eFactor = Math.cos((elbowDist / 0.044) * Math.PI * 0.5);
+                        y -= eFactor * Math.abs(sinT) * 0.0030;
+                    }
+
+                    // Gently flatten back of hand
+                    if (sinT > 0 && flatBack > 0) {
+                        y -= flatBack * ry * sinT * sinT;
+                    }
+
+                    // Palm contours (thenar pad, soft palmar cup, smooth metacarpal blend)
+                    if (palmT > 0) {
+                        y -= (cosT * cosT) * 0.0026 * Math.sin(palmT * Math.PI);
+
+                        const thumbSide = -side;
+                        const dxT = cosT - thumbSide * 0.62;
+                        const dzT = palmT - 0.34;
+                        const thenar = Math.exp(-(dxT * dxT * 3.8 + dzT * dzT * 10.5));
+                        if (sinT < 0.20) {
+                            y -= thenar * 0.0074 * Math.max(0, -sinT + 0.20);
+                            x += thumbSide * thenar * 0.0054;
+                        }
+
+                        const dxH = cosT - side * 0.72;
+                        const dzH = palmT - 0.44;
+                        const hypo = Math.exp(-(dxH * dxH * 4.5 + dzH * dzH * 9.0));
+                        if (sinT < 0.15) {
+                            y -= hypo * 0.0036 * Math.max(0, -sinT + 0.15);
+                        }
+
+                        if (sinT > 0.25 && palmT > 0.35) {
+                            const wave = Math.cos(cosT * Math.PI * 3.6);
+                            const knuckle = Math.max(0, wave) * Math.exp(-Math.pow((palmT - 0.92) * 5.8, 2)) * 0.0014;
+                            y += knuckle * sinT;
+                        }
+
+                        if (palmT > 0.90) {
+                            const capT = (palmT - 0.90) / 0.10;
+                            const capScale = Math.cos(capT * Math.PI * 0.46);
+                            y = cy + (y - cy) * capScale;
+                        }
+                    }
+
+                    positions.push(x, y, z);
+                    uvs.push(uR, THREE.MathUtils.lerp(0.0, 0.80, uZ));
+                    skinIndices.push(idx4[0], idx4[1], idx4[2], idx4[3]);
+                    skinWeights.push(wgt4[0], wgt4[1], wgt4[2], wgt4[3]);
+                }
+            }
+
+            const ringSize = segsR + 1;
+            for (let iz = 0; iz < segsZ; iz++) {
+                for (let ir = 0; ir < segsR; ir++) {
+                    const a = iz * ringSize + ir;
+                    const b = (iz + 1) * ringSize + ir;
+                    const c = (iz + 1) * ringSize + (ir + 1);
+                    const d = iz * ringSize + (ir + 1);
+                    indices.push(a, d, b);
+                    indices.push(b, d, c);
+                }
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+            geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+            geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+            geo.setIndex(indices);
+            geo.computeVertexNormals();
+
+            const skinnedMesh = new THREE.SkinnedMesh(geo, skinMat);
+            skinnedMesh.castShadow = true;
+            skinnedMesh.receiveShadow = true;
+            skinnedMesh.frustumCulled = false;
+
+            skinnedMesh.add(upperArmBone);
+            skinnedMesh.bind(new THREE.Skeleton(bones));
+
+            return {
+                mesh: skinnedMesh,
+                bones: {
+                    upperArm: upperArmBone,
+                    elbow: elbowBone,
+                    forearmTwist: forearmTwistBone,
+                    wrist: wristBone,
+                    palm: palmBone
+                },
+                Z_PALM_MID,
+                Z_KNUCKLES
+            };
+        }
+
+        /**
+         * ============================================================================
+         * 4. SEAMLESS 3-BONE SKINNED SLENDER FINGERS + CURVED GLOSSY FINGERNAILS
+         * ============================================================================
+         */
+        function createFingernailGeometry(width, length) {
+            const segX = 14;
+            const segZ = 12;
+            const positions = [];
+            const uvs = [];
+            const indices = [];
+
+            for (let iz = 0; iz <= segZ; iz++) {
+                const v = iz / segZ;
+                const outline = Math.sin(Math.pow(v, 0.72) * Math.PI * 0.90 + 0.16);
+                const halfW = (width * 0.5) * Math.max(0.30, outline);
+                const arch = Math.sin(v * Math.PI) * 0.0010;
+                const z = -v * length;
+
+                for (let ix = 0; ix <= segX; ix++) {
+                    const u = ix / segX;
+                    const nx = (u - 0.5) * 2;
+                    const x = nx * halfW;
+                    const curveY = -(nx * nx) * (width * 0.22) + arch;
+                    positions.push(x, curveY, z);
+                    uvs.push(u, v);
+                }
+            }
+
+            const row = segX + 1;
+            for (let iz = 0; iz < segZ; iz++) {
+                for (let ix = 0; ix < segX; ix++) {
+                    const a = iz * row + ix;
+                    const b = (iz + 1) * row + ix;
+                    const c = (iz + 1) * row + (ix + 1);
+                    const d = iz * row + (ix + 1);
+                    indices.push(a, d, b);
+                    indices.push(b, d, c);
+                }
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+            geo.setIndex(indices);
+            geo.computeVertexNormals();
+            return geo;
+        }
+
+        function createSkinnedFinger(spec, skinMat, nailMat, isThumb) {
+            const root = new THREE.Group();
+            root.position.copy(spec.pos);
+            root.rotation.copy(spec.baseRot);
+
+            const L1 = spec.lengths[0];
+            const L2 = spec.lengths[1];
+            const L3 = spec.lengths[2];
+            const totalLen = L1 + L2 + L3;
+
+            const b0 = new THREE.Bone();
+            b0.position.set(0, 0, 0);
+
+            const b1 = new THREE.Bone();
+            b1.position.set(0, 0, -L1);
+            b0.add(b1);
+
+            const b2 = new THREE.Bone();
+            b2.position.set(0, 0, -L2);
+            b1.add(b2);
+
+            const bones = [b0, b1, b2];
+
+            const baseEmbed = 0.011;
+            const zStart = baseEmbed;
+            const zEnd = -totalLen;
+
+            const segsZ = 42;
+            const segsR = 22;
+            const positions = [];
+            const uvs = [];
+            const skinIndices = [];
+            const skinWeights = [];
+            const indices = [];
+
+            function smoothStep01(x, edge0, edge1) {
+                const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
+                return t * t * (3 - 2 * t);
+            }
+
+            for (let iz = 0; iz <= segsZ; iz++) {
+                const uZ = iz / segsZ;
+                const z = THREE.MathUtils.lerp(zStart, zEnd, uZ);
+                const d = -z;
+                const frac = THREE.MathUtils.clamp(d / totalLen, 0, 1);
+
+                let rx = THREE.MathUtils.lerp(spec.rBase, spec.rTip, Math.pow(frac, 0.86));
+                let ry = rx * THREE.MathUtils.lerp(0.93, 0.80, frac);
+
+                if (d < 0) {
+                    const webT = -d / baseEmbed;
+                    rx *= (1.0 + webT * 0.14);
+                    ry *= (1.0 + webT * 0.08);
+                }
+
+                const j1Dist = Math.abs(d - L1);
+                const j2Dist = Math.abs(d - (L1 + L2));
+                const jointSubtle = (Math.exp(-j1Dist * j1Dist * 9500) + Math.exp(-j2Dist * j2Dist * 10500)) * 0.025;
+                rx *= (1.0 + jointSubtle);
+                ry *= (1.0 + jointSubtle);
+
+                if (frac > 0.89) {
+                    const tipT = (frac - 0.89) / 0.11;
+                    const dome = Math.sqrt(Math.max(0.0005, 1.0 - tipT * tipT * 0.98));
+                    rx *= dome;
+                    ry *= dome;
+                }
+
+                const w1Start = smoothStep01(d, L1 - 0.0072, L1 + 0.0072);
+                const w2Start = smoothStep01(d, (L1 + L2) - 0.0062, (L1 + L2) + 0.0062);
+
+                const w0 = 1.0 - w1Start;
+                const w1 = w1Start * (1.0 - w2Start);
+                const w2 = w1Start * w2Start;
+
+                for (let ir = 0; ir <= segsR; ir++) {
+                    const uR = ir / segsR;
+                    const theta = uR * Math.PI * 2;
+                    const cosT = Math.cos(theta);
+                    const sinT = Math.sin(theta);
+
+                    let x = cosT * rx;
+                    let y = sinT * ry;
+
+                    if (sinT < 0 && frac > 0.05) {
+                        const pad = (frac > 0.68 ? 0.15 : 0.05) * Math.sin(frac * Math.PI);
+                        y -= Math.abs(sinT) * ry * pad;
+                    }
+                    if (sinT > 0 && frac > 0.72) {
+                        y -= sinT * ry * 0.11 * Math.sin(((frac - 0.72) / 0.28) * Math.PI);
+                    }
+
+                    positions.push(x, y, z);
+                    uvs.push(uR, THREE.MathUtils.lerp(0.76, 1.0, frac));
+                    skinIndices.push(0, 1, 2, 0);
+                    skinWeights.push(w0, w1, w2, 0);
+                }
+            }
+
+            const ringSize = segsR + 1;
+            for (let iz = 0; iz < segsZ; iz++) {
+                for (let ir = 0; ir < segsR; ir++) {
+                    const a = iz * ringSize + ir;
+                    const b = (iz + 1) * ringSize + ir;
+                    const c = (iz + 1) * ringSize + (ir + 1);
+                    const d = iz * ringSize + (ir + 1);
+                    indices.push(a, d, b);
+                    indices.push(b, d, c);
+                }
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+            geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+            geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+            geo.setIndex(indices);
+            geo.computeVertexNormals();
+
+            const fingerMesh = new THREE.SkinnedMesh(geo, skinMat);
+            fingerMesh.castShadow = true;
+            fingerMesh.receiveShadow = true;
+            fingerMesh.frustumCulled = false;
+
+            fingerMesh.add(b0);
+            fingerMesh.bind(new THREE.Skeleton(bones));
+            root.add(fingerMesh);
+
+            const nailW = spec.rTip * (isThumb ? 1.54 : 1.48);
+            const nailL = L3 * (isThumb ? 0.58 : 0.60);
+            const nailMesh = new THREE.Mesh(createFingernailGeometry(nailW, nailL), nailMat);
+            nailMesh.position.set(0, spec.rTip * 0.72, -L3 * 0.34);
+            nailMesh.rotation.x = -0.05;
+            nailMesh.receiveShadow = true;
+            b2.add(nailMesh);
+
+            return { root, bones };
+        }
+
+        function buildCompleteHumanArm(side, materials) {
+            const shoulderAnchor = new THREE.Group();
+            shoulderAnchor.position.set(side * 0.205, -0.172, 0.04);
+
+            const armSkinned = createSkinnedArmMesh(side, materials.skin);
+            shoulderAnchor.add(armSkinned.mesh);
+
+            const palmBone = armSkinned.bones.palm;
+            const dzKnuckle = armSkinned.Z_KNUCKLES - armSkinned.Z_PALM_MID;
+
+            // Graceful, slender human finger proportions
+            const fingerSpecs = {
+                index: {
+                    pos: new THREE.Vector3(-side * 0.0268, 0.0008, dzKnuckle + 0.002),
+                    baseRot: new THREE.Euler(0, side * 0.032, side * 0.015),
+                    lengths: [0.041, 0.026, 0.022],
+                    rBase: 0.0085,
+                    rTip: 0.0056
+                },
+                middle: {
+                    pos: new THREE.Vector3(-side * 0.0082, 0.0020, dzKnuckle - 0.001),
+                    baseRot: new THREE.Euler(0, side * 0.004, 0),
+                    lengths: [0.046, 0.029, 0.023],
+                    rBase: 0.0088,
+                    rTip: 0.0058
+                },
+                ring: {
+                    pos: new THREE.Vector3(side * 0.0108, 0.0008, dzKnuckle + 0.001),
+                    baseRot: new THREE.Euler(0, -side * 0.022, -side * 0.014),
+                    lengths: [0.042, 0.027, 0.022],
+                    rBase: 0.0081,
+                    rTip: 0.0054
+                },
+                pinky: {
+                    pos: new THREE.Vector3(side * 0.0282, -0.0020, dzKnuckle + 0.008),
+                    baseRot: new THREE.Euler(0, -side * 0.055, -side * 0.036),
+                    lengths: [0.033, 0.021, 0.018],
+                    rBase: 0.0071,
+                    rTip: 0.0048
+                }
+            };
+
+            const digits = {};
+            Object.keys(fingerSpecs).forEach((name) => {
+                const finger = createSkinnedFinger(fingerSpecs[name], materials.skin, materials.nail, false);
+                palmBone.add(finger.root);
+                digits[name] = finger;
+            });
+
+            const thumbSpec = {
+                pos: new THREE.Vector3(-side * 0.028, -0.0076, 0.012),
+                baseRot: new THREE.Euler(-0.14, side * 0.56, side * 0.56),
+                lengths: [0.033, 0.028, 0.024],
+                rBase: 0.0108,
+                rTip: 0.0069
+            };
+            const thumb = createSkinnedFinger(thumbSpec, materials.skin, materials.nail, true);
+            palmBone.add(thumb.root);
+            digits.thumb = thumb;
+
+            // Current smoothed biomechanical joint states (enables overlapping elbow -> wrist -> fingers follow-through)
+            const cur = {
+                upperArm: new THREE.Vector3(-0.92, side * 0.16, -side * 0.08),
+                elbow:    new THREE.Vector3(THREE.MathUtils.degToRad(62), side * 0.08, 0),
+                twist:    -side * 0.30,
+                wrist:    new THREE.Vector3(0.06, side * 0.05, 0),
+                digits: {
+                    index:  [0.14, 0.18, 0.10, 0],
+                    middle: [0.20, 0.24, 0.12, 0],
+                    ring:   [0.27, 0.30, 0.15, 0],
+                    pinky:  [0.34, 0.36, 0.18, 0],
+                    thumb:  [0.16, 0.14, 0.08, 0, 0]
+                }
+            };
+
+            return {
+                shoulderAnchor,
+                bones: armSkinned.bones,
+                digits,
+                side,
+                cur
+            };
+        }
+
+        /**
+         * ============================================================================
+         * 5. ELEGANT POLISHED SILVER & PEARL-IVORY SERRATED CAKE KNIFE
+         * ============================================================================
+         */
+        function buildElegantCakeKnife() {
+            const knife = new THREE.Group();
+            const pearlTex = createPearlIvoryTexture();
+
+            const silverBladeMat = new THREE.MeshPhysicalMaterial({
+                color: 0xf4f7fa,
+                metalness: 0.96,
+                roughness: 0.08,
+                clearcoat: 0.6,
+                clearcoatRoughness: 0.05
+            });
+
+            const goldAccentMat = new THREE.MeshStandardMaterial({
+                color: 0xd9b672,
+                metalness: 0.88,
+                roughness: 0.22
+            });
+
+            const pearlIvoryMat = new THREE.MeshPhysicalMaterial({
+                color: 0xfaf5ec,
+                map: pearlTex,
+                roughness: 0.20,
+                metalness: 0.04,
+                clearcoat: 0.88,
+                clearcoatRoughness: 0.12
+            });
+
+            // Polished silver serrated blade extending FORWARD (-Z)
+            const bladeStart = -0.052;
+            const bladeLen = 0.215;
+            const bladeSegs = 68;
+            const bPos = [];
+            const bIdx = [];
+
+            for (let i = 0; i <= bladeSegs; i++) {
+                const t = i / bladeSegs;
+                const z = bladeStart - t * bladeLen;
+
+                let spineY = 0.0110 - Math.pow(t, 1.8) * 0.0024;
+                let edgeY = -0.0110 + Math.pow(t, 2.5) * 0.0070;
+
+                if (t > 0.90) {
+                    const tipT = (t - 0.90) / 0.10;
+                    const round = Math.sqrt(Math.max(0.001, 1.0 - tipT * tipT));
+                    const midY = (spineY + edgeY) * 0.5 + 0.002;
+                    const halfSpan = (spineY - edgeY) * 0.5 * round;
+                    spineY = midY + halfSpan;
+                    edgeY = midY - halfSpan;
+                } else if (t > 0.04 && t < 0.88) {
+                    edgeY += Math.sin(t * Math.PI * 46) * 0.00075;
+                }
+
+                const spineHalfThick = THREE.MathUtils.lerp(0.00105, 0.00035, t);
+                const midY = THREE.MathUtils.lerp(edgeY, spineY, 0.45);
+                const midHalfThick = spineHalfThick * 0.72;
+
+                const pts = [
+                    [0.0, spineY + 0.0002, z],
+                    [-spineHalfThick, spineY, z],
+                    [-midHalfThick, midY, z],
+                    [0.0, edgeY, z],
+                    [midHalfThick, midY, z],
+                    [spineHalfThick, spineY, z]
+                ];
+                pts.forEach(p => bPos.push(p[0], p[1], p[2]));
+            }
+
+            for (let i = 0; i < bladeSegs; i++) {
+                const r0 = i * 6;
+                const r1 = (i + 1) * 6;
+                for (let k = 0; k < 6; k++) {
+                    const kn = (k + 1) % 6;
+                    bIdx.push(r0 + k, r1 + k, r0 + kn);
+                    bIdx.push(r1 + k, r1 + kn, r0 + kn);
+                }
+            }
+
+            const bladeGeo = new THREE.BufferGeometry();
+            bladeGeo.setAttribute('position', new THREE.Float32BufferAttribute(bPos, 3));
+            bladeGeo.setIndex(bIdx);
+            bladeGeo.computeVertexNormals();
+            const bladeMesh = new THREE.Mesh(bladeGeo, silverBladeMat);
+            bladeMesh.castShadow = true;
+            knife.add(bladeMesh);
+
+            const bolster = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.0092, 0.0078, 0.012, 24),
+                goldAccentMat
+            );
+            bolster.rotation.x = Math.PI / 2;
+            bolster.scale.set(0.86, 1.0, 1.18);
+            bolster.position.set(0, 0, -0.047);
+            knife.add(bolster);
+
+            const goldRing = new THREE.Mesh(
+                new THREE.TorusGeometry(0.0090, 0.0012, 12, 28),
+                goldAccentMat
+            );
+            goldRing.scale.set(0.88, 1.18, 1.0);
+            goldRing.position.set(0, 0, -0.040);
+            knife.add(goldRing);
+
+            const handleLen = 0.104;
+            const handleProfile = [];
+            for (let i = 0; i <= 20; i++) {
+                const t = i / 20;
+                const y = t * handleLen;
+                const swell = Math.sin(t * Math.PI) * 0.0020;
+                const r = THREE.MathUtils.lerp(0.0082, 0.0100, t) + swell;
+                handleProfile.push(new THREE.Vector2(r, y));
+            }
+            const handleGeo = new THREE.LatheGeometry(handleProfile, 28);
+            handleGeo.rotateX(Math.PI / 2);
+            const handleMesh = new THREE.Mesh(handleGeo, pearlIvoryMat);
+            handleMesh.scale.set(0.86, 1.14, 1.0);
+            handleMesh.position.set(0, 0, -0.041);
+            handleMesh.castShadow = true;
+            knife.add(handleMesh);
+
+            const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.0098, 18, 14), goldAccentMat);
+            pommel.scale.set(0.86, 1.14, 0.62);
+            pommel.position.set(0, 0, 0.063);
+            knife.add(pommel);
+
+            return knife;
+        }
+
+        /**
+         * ============================================================================
+         * 6. BIOMECHANICAL ACTION PRESET TARGETS & OVERLAPPING MOTION ENGINE
+         * Elbow leads -> Forearm/Wrist follow with slight delay -> Fingers settle last.
+         * ============================================================================
+         */
+        function makeNaturalRestingTarget(side, elapsed) {
+            const b = Math.sin(elapsed * 1.45);
+            const mA = Math.sin(elapsed * 1.9 + (side > 0 ? 0 : 0.8));
+            const mB = Math.cos(elapsed * 1.6 + (side > 0 ? 0.5 : 1.3));
+            return {
+                upperArm: new THREE.Vector3(-0.92 + b * 0.012, side * 0.16, -side * 0.07),
+                elbow:    new THREE.Vector3(THREE.MathUtils.degToRad(58) + b * 0.014, side * 0.08, 0),
+                twist:    -side * 0.28 + mB * 0.015,
+                wrist:    new THREE.Vector3(0.06 + mA * 0.012, side * 0.05, 0),
+                // Natural human resting cascade curl (index straighter -> pinky more curled)
+                digits: {
+                    index:  [0.14 + mA * 0.018, 0.18 + b * 0.012, 0.10,  side * 0.01],
+                    middle: [0.20 + mB * 0.018, 0.24 + b * 0.012, 0.12,  0.0],
+                    ring:   [0.27 + mA * 0.018, 0.30 + b * 0.014, 0.15, -side * 0.01],
+                    pinky:  [0.34 + mB * 0.018, 0.36 + b * 0.016, 0.18, -side * 0.02],
+                    thumb:  [0.16 + b * 0.012,  0.14,             0.08,  0.0, 0.0]
+                }
+            };
+        }
+
+        function computeActionTargets(elapsed) {
+            const t = state.actionTime;
+            const rTarget = makeNaturalRestingTarget( 1, elapsed);
+            const lTarget = makeNaturalRestingTarget(-1, elapsed);
+            let showKnife = false;
+            let targetLean = 0;
+            let statusText = '';
+            let timerText = `${t.toFixed(1)}s`;
+            let progressPct = 0;
+
+            // Default left arm gently lowered out of frame when in 1-hand mode
+            if (!state.twoHands) {
+                lTarget.upperArm.set(-1.38, -0.06, 0.12);
+                lTarget.elbow.set(THREE.MathUtils.degToRad(26), -0.05, 0);
+            }
+
+            if (state.action === 'cake_cut') {
+                // Phase 1: 0.0s -> 2.5s Natural relaxed hand + subtle forward lean-in toward table
+                // Phase 2: 2.5s -> 3.85s Smooth dip out of frame & rise holding silver cake knife
+                // Phase 3: 3.85s -> 6.45s Realistic human cake-cutting arc (forward-downward + gentle sawing)
+                // Phase 4: 6.45s+ Poised ready culinary stance (gentle breathing)
+                if (t < 2.5) {
+                    const k = THREE.MathUtils.smoothstep(t, 0.2, 2.3);
+                    targetLean = k * 0.032; // Subtle human lean-in toward the cake table
+                    rTarget.upperArm.x = -0.90 - k * 0.04;
+                    rTarget.elbow.x = THREE.MathUtils.degToRad(56 + k * 8);
+                    rTarget.elbow.y = 0.12 + k * 0.06;
+                    progressPct = (t / 2.5) * 100;
+                    statusText = 'Cake Cut — Relaxed Approach';
+                    timerText = `${t.toFixed(1)}s / 2.5s`;
+                    showKnife = false;
+                } else if (t < 3.85) {
+                    const p = (t - 2.5) / 1.35;
+                    const dip = Math.sin(Math.pow(p, 0.85) * Math.PI);
+                    const grip = THREE.MathUtils.smoothstep(p, 0.25, 0.95);
+                    showKnife = p >= 0.34;
+                    targetLean = 0.032;
+
+                    rTarget.upperArm.set(-0.94 - dip * 0.22, 0.24, -0.04);
+                    rTarget.elbow.set(THREE.MathUtils.degToRad(72) - dip * 0.34, 0.16, 0);
+                    rTarget.twist = THREE.MathUtils.lerp(-0.28, -1.08, grip);
+                    rTarget.wrist.set(THREE.MathUtils.lerp(0.06, -0.08, grip), 0.14, 0);
+
+                    if (grip > 0.15) {
+                        rTarget.digits.index  = [0.42, 0.28, 0.16, -0.02];
+                        rTarget.digits.middle = [1.04, 1.12, 0.52,  0.00];
+                        rTarget.digits.ring   = [1.12, 1.18, 0.58,  0.01];
+                        rTarget.digits.pinky  = [1.16, 1.16, 0.60,  0.02];
+                        rTarget.digits.thumb  = [0.34, 0.26, 0.18, -0.32, -0.16];
+                    }
+                    progressPct = 100;
+                    statusText = 'Cake Cut — Picking Up Knife';
+                    timerText = 'Transition';
+                } else {
+                    showKnife = true;
+                    progressPct = 100;
+                    const sliceT = t - 3.85;
+                    const sliceDur = 2.6;
+
+                    let cutElbowDelta = 0;
+                    let cutShoulderDelta = 0;
+                    let cutWristPitch = 0;
+                    let sawMicro = 0;
+
+                    if (sliceT < sliceDur) {
+                        const p = sliceT / sliceDur;
+                        statusText = 'Cake Cut — Slicing Motion';
+                        timerText = 'Cutting';
+
+                        if (p < 0.20) {
+                            // Gently poise slightly above the cake
+                            const k = THREE.MathUtils.smoothstep(p, 0, 0.20);
+                            cutElbowDelta = k * 0.14;
+                            cutShoulderDelta = k * 0.04;
+                            cutWristPitch = k * 0.08;
+                            targetLean = 0.032 + k * 0.015;
+                        } else if (p < 0.72) {
+                            // Realistic downward-forward slicing arc + subtle human sawing micro-motion
+                            const k = THREE.MathUtils.smoothstep(p, 0.20, 0.72);
+                            const sawEnv = Math.sin(k * Math.PI);
+                            sawMicro = Math.sin(k * Math.PI * 5.0) * 0.035 * sawEnv;
+                            cutElbowDelta = THREE.MathUtils.lerp(0.14, -0.34, k) + sawMicro;
+                            cutShoulderDelta = THREE.MathUtils.lerp(0.04, -0.11, k) + sawMicro * 0.4;
+                            cutWristPitch = THREE.MathUtils.lerp(0.08, -0.18, k) - sawMicro * 0.5;
+                            targetLean = 0.047 + k * 0.018;
+                        } else {
+                            // Smooth graceful lift back to poised position
+                            const k = THREE.MathUtils.smoothstep(p, 0.72, 1.0);
+                            cutElbowDelta = THREE.MathUtils.lerp(-0.34, 0, k);
+                            cutShoulderDelta = THREE.MathUtils.lerp(-0.11, 0, k);
+                            cutWristPitch = THREE.MathUtils.lerp(-0.18, 0, k);
+                            targetLean = THREE.MathUtils.lerp(0.065, 0.032, k);
+                        }
+                    } else {
+                        statusText = 'Cake Cut — Ready (Click to Slice Again)';
+                        timerText = 'Poised';
+                        targetLean = 0.032;
+                    }
+
+                    const breath = Math.sin(elapsed * 1.45);
+                    rTarget.upperArm.set(-0.95 + breath * 0.01 + cutShoulderDelta, 0.26, -0.04);
+                    rTarget.elbow.set(THREE.MathUtils.degToRad(72) + breath * 0.012 + cutElbowDelta, 0.16, 0);
+                    rTarget.twist = -1.08 + sawMicro * 0.35;
+                    rTarget.wrist.set(-0.08 + cutWristPitch, 0.14, 0);
+
+                    // Polite culinary cake-knife grip (index poised along top handle/bolster)
+                    rTarget.digits.index  = [0.42, 0.28, 0.16, -0.02];
+                    rTarget.digits.middle = [1.04, 1.12, 0.52,  0.00];
+                    rTarget.digits.ring   = [1.12, 1.18, 0.58,  0.01];
+                    rTarget.digits.pinky  = [1.16, 1.16, 0.60,  0.02];
+                    rTarget.digits.thumb  = [0.34, 0.26, 0.18, -0.32, -0.16];
+                }
+            } else if (state.action === 'turn_hand') {
+                // Smooth wrist roll: Back of hand (dorsal) -> Side profile -> Open palm -> Back
+                const rollWave = Math.sin(t * 1.15 - Math.PI * 0.5) * 0.5 + 0.5; // 0 (dorsal) -> 1 (palm)
+                statusText = rollWave < 0.35 ? 'Turn Hand — Back of Hand' : (rollWave < 0.68 ? 'Turn Hand — Side Profile' : 'Turn Hand — Open Palm');
+                progressPct = rollWave * 100;
+
+                rTarget.upperArm.set(-0.88, 0.22, -0.05);
+                rTarget.elbow.set(THREE.MathUtils.degToRad(76), 0.18, 0);
+                // Smooth supination from dorsal (+0.15) through side (-1.1) to open palm (-2.25)
+                rTarget.twist = THREE.MathUtils.lerp(0.12, -2.28, rollWave);
+                rTarget.wrist.set(THREE.MathUtils.lerp(0.08, -0.14, rollWave), 0.08, 0);
+
+                // Subtle natural finger spread & gentle curl change as hand turns open
+                const spread = Math.sin(rollWave * Math.PI) * 0.04;
+                const c = THREE.MathUtils.lerp(0.0, 0.14, rollWave);
+                rTarget.digits.index  = [0.12 + c * 0.5, 0.16 + c * 0.4, 0.08,  0.03 + spread];
+                rTarget.digits.middle = [0.16 + c * 0.6, 0.20 + c * 0.5, 0.10,  0.00];
+                rTarget.digits.ring   = [0.22 + c * 0.7, 0.25 + c * 0.6, 0.12, -0.02 - spread * 0.7];
+                rTarget.digits.pinky  = [0.28 + c * 0.8, 0.30 + c * 0.6, 0.14, -0.05 - spread];
+                rTarget.digits.thumb  = [0.14, 0.12, 0.08, 0.12 * rollWave, 0];
+
+                if (state.twoHands) {
+                    lTarget.upperArm.set(-0.88, -0.22, 0.05);
+                    lTarget.elbow.set(THREE.MathUtils.degToRad(76), -0.18, 0);
+                    lTarget.twist = THREE.MathUtils.lerp(-0.12, 2.28, rollWave);
+                    lTarget.wrist.set(THREE.MathUtils.lerp(0.08, -0.14, rollWave), -0.08, 0);
+                }
+            } else if (state.action === 'wave') {
+                // Relaxed friendly hand raise & soft wrist-led wave
+                statusText = 'Open Wave — Friendly Gesture';
+                const waveOsc = Math.sin(t * 4.4);
+                const wristLag = Math.sin(t * 4.4 - 0.55); // Wrist lags behind forearm for natural fluidity
+                progressPct = (waveOsc * 0.5 + 0.5) * 100;
+
+                rTarget.upperArm.set(-0.66, 0.14, -0.10);
+                rTarget.elbow.set(THREE.MathUtils.degToRad(94), 0.08 + waveOsc * 0.14, 0);
+                rTarget.twist = -1.85 + waveOsc * 0.10; // Open palm facing forward-inward
+                rTarget.wrist.set(-0.12, 0.05 + wristLag * 0.22, wristLag * 0.10);
+
+                // Softly open friendly fingers
+                rTarget.digits.index  = [0.06, 0.08, 0.05,  0.045];
+                rTarget.digits.middle = [0.07, 0.09, 0.06,  0.012];
+                rTarget.digits.ring   = [0.09, 0.11, 0.07, -0.022];
+                rTarget.digits.pinky  = [0.12, 0.14, 0.09, -0.055];
+                rTarget.digits.thumb  = [0.10, 0.08, 0.05,  0.14, 0];
+            } else if (state.action === 'reach') {
+                // Natural forward reach & gentle presentation with subtle body lean
+                statusText = 'Reach & Present';
+                const reachPulse = Math.sin(t * 1.1) * 0.5 + 0.5;
+                targetLean = 0.055 + reachPulse * 0.012;
+                progressPct = 100;
+
+                rTarget.upperArm.set(-0.74, 0.22, -0.04);
+                rTarget.elbow.set(THREE.MathUtils.degToRad(34 + reachPulse * 8), 0.14, 0);
+                rTarget.twist = -1.65; // Gently open palm facing upward-inward
+                rTarget.wrist.set(-0.10, 0.06, 0);
+
+                rTarget.digits.index  = [0.12, 0.14, 0.08,  0.02];
+                rTarget.digits.middle = [0.16, 0.18, 0.10,  0.00];
+                rTarget.digits.ring   = [0.22, 0.22, 0.12, -0.02];
+                rTarget.digits.pinky  = [0.28, 0.26, 0.14, -0.04];
+                rTarget.digits.thumb  = [0.12, 0.10, 0.06,  0.08, 0];
+
+                if (state.twoHands) {
+                    lTarget.upperArm.set(-0.74, -0.22, 0.04);
+                    lTarget.elbow.set(THREE.MathUtils.degToRad(34 + reachPulse * 8), -0.14, 0);
+                    lTarget.twist = 1.65;
+                    lTarget.wrist.set(-0.10, -0.06, 0);
+                }
+            } else if (state.action === 'thumbs_up') {
+                // Soft natural fist with thumb extended gracefully upward
+                statusText = 'Thumbs Up';
+                const bob = Math.sin(t * 2.2) * 0.025;
+                progressPct = 100;
+
+                rTarget.upperArm.set(-0.84, 0.22, -0.06);
+                rTarget.elbow.set(THREE.MathUtils.degToRad(78) + bob, 0.18, 0);
+                rTarget.twist = -1.22; // Side profile with thumb pointing clean upward
+                rTarget.wrist.set(0.04, 0.10, 0);
+
+                // Curled fingers into soft natural fist
+                rTarget.digits.index  = [1.32, 1.38, 0.72, -0.01];
+                rTarget.digits.middle = [1.38, 1.42, 0.76,  0.00];
+                rTarget.digits.ring   = [1.40, 1.42, 0.78,  0.01];
+                rTarget.digits.pinky  = [1.42, 1.38, 0.76,  0.02];
+                // Extended thumb upward
+                rTarget.digits.thumb  = [-0.14, -0.04, 0.02, 0.22, -0.10];
+            } else if (state.action === 'heart') {
+                // Two-Hand Graceful Hand Heart
+                statusText = 'Heart — Two-Hand Gesture';
+                const pulse = Math.sin(t * 1.8) * 0.012;
+                progressPct = 100;
+
+                // Right hand forms right arch of heart
+                rTarget.upperArm.set(-0.78, 0.34, -0.12);
+                rTarget.elbow.set(THREE.MathUtils.degToRad(84) + pulse, 0.26, 0);
+                rTarget.twist = -0.95;
+                rTarget.wrist.set(0.10, 0.24, 0.18);
+                rTarget.digits.index  = [0.62, 0.86, 0.54,  0.02];
+                rTarget.digits.middle = [0.68, 0.88, 0.56,  0.00];
+                rTarget.digits.ring   = [0.85, 0.96, 0.58, -0.01];
+                rTarget.digits.pinky  = [0.98, 1.02, 0.60, -0.02];
+                rTarget.digits.thumb  = [0.42, 0.36, 0.22, -0.22, -0.24];
+
+                // Left hand mirrors symmetrically
+                lTarget.upperArm.set(-0.78, -0.34, 0.12);
+                lTarget.elbow.set(THREE.MathUtils.degToRad(84) + pulse, -0.26, 0);
+                lTarget.twist = 0.95;
+                lTarget.wrist.set(0.10, -0.24, -0.18);
+                lTarget.digits.index  = [0.62, 0.86, 0.54, -0.02];
+                lTarget.digits.middle = [0.68, 0.88, 0.56,  0.00];
+                lTarget.digits.ring   = [0.85, 0.96, 0.58,  0.01];
+                lTarget.digits.pinky  = [0.98, 1.02, 0.60,  0.02];
+                lTarget.digits.thumb  = [0.42, 0.36, 0.22,  0.22,  0.24];
+            } else if (state.action === 'prayer') {
+                // Two-Hand Graceful Palms-Together Gesture
+                statusText = 'Prayer — Palms Together';
+                const breath = Math.sin(t * 1.4) * 0.014;
+                progressPct = 100;
+
+                rTarget.upperArm.set(-0.84, 0.36, -0.16);
+                rTarget.elbow.set(THREE.MathUtils.degToRad(90) + breath, 0.34, 0);
+                rTarget.twist = -1.42;
+                rTarget.wrist.set(-0.04, 0.18, 0.06);
+                rTarget.digits.index  = [0.06, 0.06, 0.04,  0.00];
+                rTarget.digits.middle = [0.06, 0.06, 0.04,  0.00];
+                rTarget.digits.ring   = [0.07, 0.07, 0.05,  0.00];
+                rTarget.digits.pinky  = [0.08, 0.08, 0.05,  0.00];
+                rTarget.digits.thumb  = [0.12, 0.08, 0.04, -0.18, 0];
+
+                lTarget.upperArm.set(-0.84, -0.36, 0.16);
+                lTarget.elbow.set(THREE.MathUtils.degToRad(90) + breath, -0.34, 0);
+                lTarget.twist = 1.42;
+                lTarget.wrist.set(-0.04, -0.18, -0.06);
+                lTarget.digits.index  = [0.06, 0.06, 0.04,  0.00];
+                lTarget.digits.middle = [0.06, 0.06, 0.04,  0.00];
+                lTarget.digits.ring   = [0.07, 0.07, 0.05,  0.00];
+                lTarget.digits.pinky  = [0.08, 0.08, 0.05,  0.00];
+                lTarget.digits.thumb  = [0.12, 0.08, 0.04,  0.18, 0];
+            }
+
+            // Apply gentle natural Walk Sway arm swing when Walk Sway is active
+            if (state.walkBlend > 0.005) {
+                const wb = state.walkBlend;
+                const walkCycle = Math.sin(elapsed * 3.1);
+                rTarget.upperArm.x += walkCycle * 0.055 * wb;
+                rTarget.elbow.x    -= walkCycle * 0.045 * wb;
+                lTarget.upperArm.x -= walkCycle * 0.055 * wb;
+                lTarget.elbow.x    += walkCycle * 0.045 * wb;
+            }
+
+            // Apply manual Elbow Bend slider if user dragged it
+            if (state.manualElbowOverride) {
+                const rad = THREE.MathUtils.degToRad(state.manualElbowDeg);
+                rTarget.elbow.x = rad;
+                if (state.twoHands) lTarget.elbow.x = rad;
+            } else {
+                const deg = Math.round(THREE.MathUtils.radToDeg(rTarget.elbow.x));
+                ui.elbowSlider.value = THREE.MathUtils.clamp(deg, 0, 115);
+                ui.elbowValue.textContent = `${THREE.MathUtils.clamp(deg, 0, 115)}°`;
+            }
+
+            // Update subtle top-left status & progress bar
+            ui.statusLabel.textContent = statusText;
+            ui.timerLabel.textContent = timerText;
+            ui.progressFill.style.width = `${progressPct.toFixed(1)}%`;
+
+            return { rTarget, lTarget, showKnife, targetLean };
+        }
+
+        /**
+         * Overlapping biomechanical interpolation:
+         * - Shoulder & Elbow move first (higher stiffness)
+         * - Forearm twist follows slightly behind
+         * - Wrist follows after elbow
+         * - Fingers settle softly last
+         */
+        function stepArmBiomechanics(arm, target, dt) {
+            const kShoulder = 1 - Math.exp(-7.2 * dt);
+            const kElbow    = 1 - Math.exp(-8.0 * dt); // Elbow leads
+            const kTwist    = 1 - Math.exp(-6.2 * dt); // Forearm twist follows
+            const kWrist    = 1 - Math.exp(-4.9 * dt); // Wrist lags softly behind
+            const kFinger   = 1 - Math.exp(-4.4 * dt); // Fingers settle last
+
+            arm.cur.upperArm.lerp(target.upperArm, kShoulder);
+            arm.cur.elbow.lerp(target.elbow, kElbow);
+            arm.cur.twist += (target.twist - arm.cur.twist) * kTwist;
+            arm.cur.wrist.lerp(target.wrist, kWrist);
+
+            arm.bones.upperArm.rotation.set(arm.cur.upperArm.x, arm.cur.upperArm.y, arm.cur.upperArm.z);
+            arm.bones.elbow.rotation.set(arm.cur.elbow.x, arm.cur.elbow.y, arm.cur.elbow.z);
+            arm.bones.forearmTwist.rotation.set(0, 0, arm.cur.twist);
+            arm.bones.wrist.rotation.set(arm.cur.wrist.x, arm.cur.wrist.y, arm.cur.wrist.z);
+
+            ['index', 'middle', 'ring', 'pinky'].forEach((name) => {
+                const c = arm.cur.digits[name];
+                const g = target.digits[name];
+                for (let i = 0; i < 4; i++) {
+                    c[i] += (g[i] - c[i]) * kFinger;
+                }
+                const d = arm.digits[name];
+                d.bones[0].rotation.set(-c[0], c[3], 0);
+                d.bones[1].rotation.set(-c[1], 0, 0);
+                d.bones[2].rotation.set(-c[2], 0, 0);
+            });
+
+            const tc = arm.cur.digits.thumb;
+            const tg = target.digits.thumb;
+            for (let i = 0; i < 5; i++) {
+                tc[i] += (tg[i] - tc[i]) * kFinger;
+            }
+            const td = arm.digits.thumb;
+            td.bones[0].rotation.set(-tc[0], tc[3], tc[4]);
+            td.bones[1].rotation.set(-tc[1], 0, 0);
+            td.bones[2].rotation.set(-tc[2], 0, 0);
+        }
+
+        /**
+         * ============================================================================
+         * 7. SMOOTH INSPECT ORBIT CONTROLLER
+         * ============================================================================
+         */
+        function createInspectOrbitController(domElement) {
+            const o = {
+                target: new THREE.Vector3(0.05, -0.20, -0.34),
+                spherical: new THREE.Spherical(0.88, 1.24, 0.72),
+                targetSpherical: new THREE.Spherical(0.88, 1.24, 0.72),
+                isDragging: false,
+                prevX: 0,
+                prevY: 0,
+                pinchDist: 0
+            };
+
+            domElement.addEventListener('mousedown', (e) => {
+                if (state.cameraMode !== 'inspect') return;
+                o.isDragging = true;
+                o.prevX = e.clientX;
+                o.prevY = e.clientY;
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (state.cameraMode === 'inspect' && o.isDragging) {
+                    const dx = e.clientX - o.prevX;
+                    const dy = e.clientY - o.prevY;
+                    o.prevX = e.clientX;
+                    o.prevY = e.clientY;
+                    o.targetSpherical.theta -= dx * 0.0065;
+                    o.targetSpherical.phi = THREE.MathUtils.clamp(
+                        o.targetSpherical.phi - dy * 0.0065,
+                        0.28,
+                        Math.PI - 0.35
+                    );
+                } else {
+                    state.pointerTargetX = (e.clientX / window.innerWidth - 0.5) * 2;
+                    state.pointerTargetY = (e.clientY / window.innerHeight - 0.5) * 2;
+                }
+            });
+
+            window.addEventListener('mouseup', () => { o.isDragging = false; });
+
+            domElement.addEventListener('wheel', (e) => {
+                if (state.cameraMode !== 'inspect') return;
+                e.preventDefault();
+                const factor = 1 + Math.sign(e.deltaY) * 0.08;
+                o.targetSpherical.radius = THREE.MathUtils.clamp(o.targetSpherical.radius * factor, 0.40, 1.85);
+            }, { passive: false });
+
+            domElement.addEventListener('touchstart', (e) => {
+                if (state.cameraMode === 'inspect') {
+                    if (e.touches.length === 1) {
+                        o.isDragging = true;
+                        o.prevX = e.touches[0].clientX;
+                        o.prevY = e.touches[0].clientY;
+                    } else if (e.touches.length === 2) {
+                        o.isDragging = false;
+                        o.pinchDist = Math.hypot(
+                            e.touches[0].clientX - e.touches[1].clientX,
+                            e.touches[0].clientY - e.touches[1].clientY
+                        );
+                    }
+                }
+            }, { passive: true });
+
+            domElement.addEventListener('touchmove', (e) => {
+                if (state.cameraMode === 'inspect') {
+                    if (e.touches.length === 1 && o.isDragging) {
+                        const dx = e.touches[0].clientX - o.prevX;
+                        const dy = e.touches[0].clientY - o.prevY;
+                        o.prevX = e.touches[0].clientX;
+                        o.prevY = e.touches[0].clientY;
+                        o.targetSpherical.theta -= dx * 0.0075;
+                        o.targetSpherical.phi = THREE.MathUtils.clamp(
+                            o.targetSpherical.phi - dy * 0.0075,
+                            0.28,
+                            Math.PI - 0.35
+                        );
+                    } else if (e.touches.length === 2) {
+                        const dist = Math.hypot(
+                            e.touches[0].clientX - e.touches[1].clientX,
+                            e.touches[0].clientY - e.touches[1].clientY
+                        );
+                        if (o.pinchDist > 0) {
+                            o.targetSpherical.radius = THREE.MathUtils.clamp(
+                                o.targetSpherical.radius * (o.pinchDist / dist),
+                                0.40,
+                                1.85
+                            );
+                        }
+                        o.pinchDist = dist;
+                    }
+                } else if (e.touches.length === 1) {
+                    state.pointerTargetX = (e.touches[0].clientX / window.innerWidth - 0.5) * 2;
+                    state.pointerTargetY = (e.touches[0].clientY / window.innerHeight - 0.5) * 2;
+                }
+            }, { passive: true });
+
+            domElement.addEventListener('touchend', () => { o.isDragging = false; });
+
+            return o;
+        }
+
+        /**
+         * ============================================================================
+         * 8. INITIALIZATION, UI BINDING & ANIMATION LOOP
+         * ============================================================================
+         */
+        function init() {
+            const container = document.getElementById('canvas-container');
+            clock = new THREE.Clock();
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xf1ebe4);
+
+            camera = new THREE.PerspectiveCamera(
+                54,
+                container.clientWidth / container.clientHeight,
+                0.02,
+                30
+            );
+
+            renderer = new THREE.WebGLRenderer({
+                antialias: true,
+                powerPreference: 'high-performance'
+            });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.04;
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            scene.environment = createSunlitStudioEnvironment(renderer);
+            buildSunlitStudio();
+
+            // Photographic Healthy Human Skin Material (roughness 0.52, soft warm sheen, zero noise)
+            const skinTex = createHealthySkinTextures();
+            const nailTex = createNaturalNailTexture();
+
+            const handMaterials = {
+                skin: new THREE.MeshPhysicalMaterial({
+                    map: skinTex.diffTex,
+                    bumpMap: skinTex.bumpTex,
+                    bumpScale: 0.0005,
+                    roughness: 0.52,
+                    metalness: 0.0,
+                    sheen: new THREE.Color(0xffbfa5),
+                    clearcoat: 0.06,
+                    clearcoatRoughness: 0.48,
+                    reflectivity: 0.32,
+                    skinning: true
+                }),
+                nail: new THREE.MeshPhysicalMaterial({
+                    map: nailTex,
+                    roughness: 0.11,
+                    metalness: 0.02,
+                    clearcoat: 0.94,
+                    clearcoatRoughness: 0.06,
+                    reflectivity: 0.85
+                })
+            };
+
+            bodyGroup = new THREE.Group();
+            scene.add(bodyGroup);
+
+            leftArm  = buildCompleteHumanArm(-1, handMaterials);
+            rightArm = buildCompleteHumanArm( 1, handMaterials);
+            bodyGroup.add(leftArm.shoulderAnchor);
+            bodyGroup.add(rightArm.shoulderAnchor);
+
+            // Attach Elegant Silver Cake Knife inside Right Palm Bone
+            cakeKnifeGroup = buildElegantCakeKnife();
+            cakeKnifeGroup.position.set(-0.005, -0.020, -0.018);
+            cakeKnifeGroup.rotation.set(-0.08, 0.08, 0.92);
+            cakeKnifeGroup.visible = false;
+            rightArm.bones.palm.add(cakeKnifeGroup);
+
+            orbitState = createInspectOrbitController(renderer.domElement);
+            bindUI(container);
+
+            window.addEventListener('resize', () => {
+                const w = container.clientWidth;
+                const h = container.clientHeight;
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
+                renderer.setSize(w, h);
+            });
+
+            const loader = document.getElementById('loader');
+            if (loader) {
+                setTimeout(() => loader.classList.add('loader-hidden'), 160);
+            }
+
+            animate();
+        }
+
+        function setTwoHandsMode(enabled) {
+            state.twoHands = enabled;
+            ui.handsLabel.textContent = enabled ? '2 Hands' : '1 Hand (Cutting)';
+            ui.btnHands.classList.toggle('active', enabled);
+        }
+
+        function bindUI(container) {
+            ui.statusDot    = document.getElementById('status-dot');
+            ui.statusLabel  = document.getElementById('status-label');
+            ui.timerLabel   = document.getElementById('timer-label');
+            ui.progressFill = document.getElementById('progress-fill');
+            ui.elbowSlider  = document.getElementById('elbow-slider');
+            ui.elbowValue   = document.getElementById('elbow-value');
+            ui.btnHands     = document.getElementById('btn-hands');
+            ui.handsLabel   = document.getElementById('hands-label');
+            ui.btnWalk      = document.getElementById('btn-walk');
+            ui.btnCamera    = document.getElementById('btn-camera');
+            ui.cameraLabel  = document.getElementById('camera-label');
+            ui.inspectHint  = document.getElementById('inspect-hint');
+            ui.actionBtns   = Array.from(document.querySelectorAll('.action-btn'));
+
+            // Action Preset Buttons
+            ui.actionBtns.forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const nextAction = btn.getAttribute('data-action');
+                    state.manualElbowOverride = false;
+
+                    // If already in Cake Cut and poised after cutting, clicking Cake Cut triggers a fresh slice immediately
+                    if (nextAction === 'cake_cut' && state.action === 'cake_cut' && state.actionTime >= 6.2) {
+                        state.actionTime = 3.85;
+                    } else {
+                        state.action = nextAction;
+                        state.actionTime = 0;
+                    }
+
+                    // Automatically enable 2 Hands for Heart & Prayer; default cleanly to 1 Hand for Cake Cut
+                    if (nextAction === 'heart' || nextAction === 'prayer') {
+                        setTwoHandsMode(true);
+                    } else if (nextAction === 'cake_cut') {
+                        setTwoHandsMode(false);
+                    }
+
+                    ui.actionBtns.forEach((b) => b.classList.toggle('active', b === btn));
+                });
+            });
+
+            // 1 Hand / 2 Hands Toggle
+            ui.btnHands.addEventListener('click', () => {
+                setTwoHandsMode(!state.twoHands);
+            });
+
+            // Walk Sway Toggle
+            ui.btnWalk.addEventListener('click', () => {
+                state.walkSway = !state.walkSway;
+                ui.btnWalk.classList.toggle('active', state.walkSway);
+            });
+
+            // Real-Time Elbow Bend Slider
+            ui.elbowSlider.addEventListener('input', (e) => {
+                const deg = parseFloat(e.target.value);
+                state.manualElbowOverride = true;
+                state.manualElbowDeg = deg;
+                ui.elbowValue.textContent = `${Math.round(deg)}°`;
+            });
+
+            // POV / Inspect Camera Toggle
+            ui.btnCamera.addEventListener('click', () => {
+                if (state.cameraMode === 'pov') {
+                    state.cameraMode = 'inspect';
+                    ui.btnCamera.classList.add('active');
+                    ui.cameraLabel.textContent = 'Inspect View';
+                    ui.inspectHint.style.opacity = '1';
+                    container.classList.add('inspect-cursor');
+                } else {
+                    state.cameraMode = 'pov';
+                    ui.btnCamera.classList.remove('active');
+                    ui.cameraLabel.textContent = 'POV / Inspect';
+                    ui.inspectHint.style.opacity = '0';
+                    container.classList.remove('inspect-cursor');
+                }
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.getElapsedTime();
+            state.actionTime += dt;
+
+            // Smooth Walk Sway & Left Hand Presence blends
+            const kBlend = 1 - Math.exp(-5.0 * dt);
+            state.walkBlend += ((state.walkSway ? 1 : 0) - state.walkBlend) * kBlend;
+            state.leftHandPresence += ((state.twoHands ? 1 : 0) - state.leftHandPresence) * kBlend;
+
+            // Show/hide left arm cleanly once dropped out of frame in 1-hand mode
+            leftArm.shoulderAnchor.visible = state.leftHandPresence > 0.02;
+            leftArm.shoulderAnchor.position.y = THREE.MathUtils.lerp(-0.42, -0.172, state.leftHandPresence);
+
+            // Compute biomechanical action targets
+            const { rTarget, lTarget, showKnife, targetLean } = computeActionTargets(elapsed);
+            cakeKnifeGroup.visible = showKnife;
+
+            // Smoothly step both arms with overlapping elbow -> wrist -> finger dynamics
+            stepArmBiomechanics(rightArm, rTarget, dt);
+            stepArmBiomechanics(leftArm, lTarget, dt);
+
+            // Smooth subtle body lean-forward (for Cake Cut & Reach)
+            state.bodyLean += (targetLean - state.bodyLean) * (1 - Math.exp(-4.0 * dt));
+
+            // Smooth Camera Mode transition (POV vs Inspect Orbit)
+            const targetCamBlend = state.cameraMode === 'inspect' ? 1.0 : 0.0;
+            state.cameraBlend += (targetCamBlend - state.cameraBlend) * (1 - Math.exp(-5.5 * dt));
+
+            const lookDamp = 1 - Math.exp(-5.0 * dt);
+            state.pointerX += (state.pointerTargetX - state.pointerX) * lookDamp;
+            state.pointerY += (state.pointerTargetY - state.pointerY) * lookDamp;
+
+            // Natural human breathing + optional gentle Figure-8 Walk Sway cadence
+            const breathY = Math.sin(elapsed * 1.45) * 0.0036;
+            const breathPitch = Math.sin(elapsed * 1.45 - 0.5) * 0.0045;
+            const walkX = Math.sin(elapsed * 3.1) * 0.016 * state.walkBlend;
+            const walkY = Math.abs(Math.sin(elapsed * 3.1)) * 0.015 * state.walkBlend;
+
+            // Eye-Level POV Camera (shifts subtly forward when leaning in to cut cake)
+            const povPos = new THREE.Vector3(
+                walkX + state.pointerX * 0.014,
+                0.055 + breathY + walkY - state.pointerY * 0.010 - state.bodyLean * 0.25,
+                0.08 - state.bodyLean
+            );
+            const povLook = new THREE.Vector3(
+                (state.twoHands ? 0.0 : 0.035) + state.pointerX * 0.05 + walkX * 0.35,
+                -0.18 - state.pointerY * 0.04 + breathPitch - state.bodyLean * 0.3,
+                -0.56 - state.bodyLean
+            );
+
+            // Inspect Orbit Camera
+            const orbitDamp = 1 - Math.exp(-9.0 * dt);
+            orbitState.spherical.radius += (orbitState.targetSpherical.radius - orbitState.spherical.radius) * orbitDamp;
+            orbitState.spherical.phi    += (orbitState.targetSpherical.phi    - orbitState.spherical.phi)    * orbitDamp;
+            orbitState.spherical.theta  += (orbitState.targetSpherical.theta  - orbitState.spherical.theta)  * orbitDamp;
+
+            const inspectPos = new THREE.Vector3()
+                .setFromSpherical(orbitState.spherical)
+                .add(orbitState.target);
+
+            const cb = state.cameraBlend;
+            camera.position.lerpVectors(povPos, inspectPos, cb);
+            const finalLook = new THREE.Vector3().lerpVectors(povLook, orbitState.target, cb);
+            camera.lookAt(finalLook);
+
+            // Subtle body parallax & forward lean in POV mode
+            bodyGroup.rotation.y = -state.pointerX * 0.022 * (1 - cb);
+            bodyGroup.rotation.x = (-state.pointerY * 0.016 - state.bodyLean * 0.65) * (1 - cb);
+            bodyGroup.position.z = -state.bodyLean * 0.55;
+
+            renderer.render(scene, camera);
+        }
+
+        // Start 3D studio scene on window load
+        window.onload = function () {
+            try {
+                init();
+            } catch (err) {
+                console.error('Failed to initialize 3D scene:', err);
+                const loader = document.getElementById('loader');
+                if (loader) {
+                    loader.innerHTML = '<p class="text-xs text-stone-600">WebGL is required to view this 3D studio scene.</p>';
+                }
+            }
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Purple Infinite Mirror Tunnel</title>
+    <!-- Tailwind CSS for minimal floating HUD styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #03000a;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #tunnelCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            touch-action: none;
+        }
+
+        /* Sleek custom range sliders for HUD */
+        input[type="range"].neon-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 4px;
+            background: rgba(138, 168, 255, 0.2);
+            border-radius: 999px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        input[type="range"].neon-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #e8dcff;
+            box-shadow: 0 0 10px #7a2cff, 0 0 4px #ffffff;
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+
+        input[type="range"].neon-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        input[type="range"].neon-slider::-moz-range-thumb {
+            width: 14px;
+            height: 14px;
+            border: none;
+            border-radius: 50%;
+            background: #e8dcff;
+            box-shadow: 0 0 10px #7a2cff, 0 0 4px #ffffff;
+            cursor: pointer;
+        }
+
+        /* Smooth panel transition */
+        .hud-panel {
+            transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.25s ease;
+        }
+
+        .hud-panel.hidden-panel {
+            opacity: 0;
+            transform: translateY(12px) scale(0.96);
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        /* Portal Entry & Moonlight Exit Overlays (?from=beach warp mode) */
+        #mirror-entry-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 40;
+            pointer-events: none;
+            opacity: 0;
+            background: radial-gradient(circle, #f3e8ff 0%, #7a2cff 55%, #03000a 100%);
+            transition: opacity 1.0s ease-out;
+        }
+        #mirror-exit-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 45;
+            pointer-events: none;
+            opacity: 0;
+            background: radial-gradient(circle, #ffffff 0%, #dbeafe 42%, #1e1b4b 100%);
+            transition: opacity 1.2s ease-in;
+        }
+    </style>
+</head>
+<body class="relative bg-[#03000a] text-white">
+
+    <!-- Portal Entry & Moonlight Exit Overlays -->
+    <div id="mirror-entry-overlay"></div>
+    <div id="mirror-exit-overlay"></div>
+
+    <!-- Main Full-Viewport 2D Canvas -->
+    <canvas id="tunnelCanvas"></canvas>
+
+    <!-- Minimal Floating HUD Container (Bottom-Right) -->
+    <div id="hudContainer" class="fixed bottom-5 right-5 z-20 flex flex-col items-end gap-3">
+        
+        <!-- Compact Control Panel (Hidden by default for pure immersion) -->
+        <div id="hudPanel" class="hud-panel hidden-panel w-64 rounded-2xl border border-purple-400/20 bg-[#0a031c]/75 p-4 shadow-[0_8px_32px_rgba(82,20,255,0.28)] backdrop-blur-xl">
+            <div class="mb-3 flex items-center justify-between border-b border-purple-300/15 pb-2">
+                <span class="text-xs font-medium tracking-wider text-purple-200/90 uppercase">Tunnel Controls</span>
+                <button id="resetBtn" class="text-[11px] text-purple-300/70 transition hover:text-white" title="Reset defaults">Reset</button>
+            </div>
+
+            <!-- Glow Intensity Control (Default High) -->
+            <div class="mb-3.5">
+                <div class="mb-1.5 flex justify-between text-xs text-purple-100/80">
+                    <span>Glow Intensity</span>
+                    <span id="glowVal" class="font-mono text-purple-300">1.8x</span>
+                </div>
+                <input id="glowSlider" type="range" min="0.5" max="3.0" step="0.05" value="1.8" class="neon-slider">
+            </div>
+
+            <!-- Speed Control -->
+            <div class="mb-3.5">
+                <div class="mb-1.5 flex justify-between text-xs text-purple-100/80">
+                    <span>Speed</span>
+                    <span id="speedVal" class="font-mono text-purple-300">1.0x</span>
+                </div>
+                <input id="speedSlider" type="range" min="0.1" max="3.0" step="0.05" value="1.0" class="neon-slider">
+            </div>
+
+            <!-- Twist Intensity Control -->
+            <div class="mb-4">
+                <div class="mb-1.5 flex justify-between text-xs text-purple-100/80">
+                    <span>Twist</span>
+                    <span id="twistVal" class="font-mono text-purple-300">1.0x</span>
+                </div>
+                <input id="twistSlider" type="range" min="0.0" max="2.5" step="0.05" value="1.0" class="neon-slider">
+            </div>
+
+            <!-- Action Buttons Row -->
+            <div class="grid grid-cols-2 gap-2">
+                <button id="playPauseBtn" class="flex items-center justify-center gap-1.5 rounded-xl border border-purple-400/25 bg-purple-600/25 px-3 py-2 text-xs font-medium text-purple-100 transition hover:bg-purple-500/40 active:scale-95">
+                    <span id="playPauseIcon">❚❚</span>
+                    <span id="playPauseText">Pause</span>
+                </button>
+                <button id="directionBtn" class="flex items-center justify-center gap-1.5 rounded-xl border border-purple-400/25 bg-purple-600/20 px-3 py-2 text-xs font-medium text-purple-100 transition hover:bg-purple-500/35 active:scale-95">
+                    <span id="directionIcon">↑</span>
+                    <span id="directionText">Forward</span>
+                </button>
+            </div>
+
+            <!-- Pedestal Toggle -->
+            <button id="pedestalBtn" class="mt-2 flex w-full items-center justify-between rounded-xl border border-purple-400/20 bg-white/5 px-3 py-2 text-xs font-medium text-purple-100/90 transition hover:bg-white/10 active:scale-[0.98]">
+                <span>Glass Pedestal</span>
+                <span id="pedestalStatus" class="rounded-full bg-purple-500/40 px-2 py-0.5 text-[10px] text-purple-100">Visible</span>
+            </button>
+        </div>
+
+        <!-- Subtle Floating Toggle Button -->
+        <button id="hudToggleBtn" aria-label="Toggle Tunnel Controls" class="group flex h-11 w-11 items-center justify-center rounded-full border border-purple-400/25 bg-[#0d0424]/60 text-purple-200/80 shadow-[0_0_20px_rgba(122,44,255,0.25)] backdrop-blur-md transition duration-200 hover:border-purple-300/50 hover:bg-[#1a0845]/80 hover:text-white active:scale-95">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 transition-transform duration-300 group-hover:rotate-45" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+            </svg>
+        </button>
+    </div>
+
+    <script>
+        /**
+         * Neon Purple Infinite Mirror Tunnel
+         * High-performance 60fps HTML5 Canvas 2D engine with custom 3D perspective projection,
+         * exact 3D floor-plane clipping, multi-pass additive neon bloom, glossy floor reflections,
+         * and a translucent 3D diamond glass pedestal.
+         */
+        (function () {
+            const canvas = document.getElementById('tunnelCanvas');
+            const ctx = canvas.getContext('2d', { alpha: false });
+            const isMobile = window.innerWidth < 768;
+            const urlParams = new URLSearchParams(window.location.search);
+            const fromBeach = urlParams.get('from') === 'beach';
+            const mirrorEntryOverlay = document.getElementById('mirror-entry-overlay');
+            const mirrorExitOverlay = document.getElementById('mirror-exit-overlay');
+            const hudContainer = document.getElementById('hudContainer');
+
+            if (fromBeach) {
+                if (mirrorEntryOverlay) mirrorEntryOverlay.style.opacity = '1';
+                if (hudContainer) hudContainer.style.display = 'none';
+            }
+
+            // --- Configuration & State ---
+            const state = {
+                glow: 1.8,          // High default neon glow intensity
+                speed: 1.0,
+                twist: 1.0,
+                direction: 1,       // 1 = Forward (toward camera), -1 = Reverse
+                isPlaying: true,
+                showPedestal: !fromBeach,
+                zOffset: 0,
+                time: 0,
+                warpTime: 0,
+                exitStarted: false,
+                // Smooth parallax coordinates (-1 to 1)
+                targetParallaxX: 0,
+                targetParallaxY: 0,
+                parallaxX: 0,
+                parallaxY: 0
+            };
+
+            // Tunnel 3D geometry constants
+            const NUM_FRAMES = 30;
+            const FRAME_SPACING = 0.85;
+            const TOTAL_DEPTH = NUM_FRAMES * FRAME_SPACING;
+            const Z_NEAR_CLIP = 0.35;
+            const SQUARE_HALF_SIZE = 2.35;
+            const FLOOR_WORLD_Y = 1.62;      // Positive Y is downward in camera space
+            const BASE_TWIST_RATE = 0.145;   // Radians per unit Z
+
+            // Viewport dimensions
+            let width = window.innerWidth;
+            let height = window.innerHeight;
+            let dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.0 : 1.5);
+            let focalLength = 600;
+            let centerX = width * 0.5;
+            let centerY = height * 0.41;
+
+            // --- Resize Handler ---
+            function resize() {
+                width = window.innerWidth;
+                height = window.innerHeight;
+                dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.0 : 1.5);
+
+                canvas.width = Math.floor(width * dpr);
+                canvas.height = Math.floor(height * dpr);
+                canvas.style.width = width + 'px';
+                canvas.style.height = height + 'px';
+
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                // Scale focal length gracefully for both portrait mobile and wide desktop
+                const minDim = Math.min(width, height);
+                focalLength = minDim * (width < height ? 0.88 : 0.76);
+                centerX = width * 0.5;
+                centerY = height * 0.41;
+            }
+
+            window.addEventListener('resize', resize);
+            resize();
+
+            // --- Mouse & Touch Parallax ---
+            function updateParallaxFromClient(clientX, clientY) {
+                const nx = (clientX / width) * 2 - 1;
+                const ny = (clientY / height) * 2 - 1;
+                state.targetParallaxX = Math.max(-1, Math.min(1, nx));
+                state.targetParallaxY = Math.max(-1, Math.min(1, ny));
+            }
+
+            window.addEventListener('mousemove', (e) => {
+                updateParallaxFromClient(e.clientX, e.clientY);
+            }, { passive: true });
+
+            window.addEventListener('touchmove', (e) => {
+                if (e.touches && e.touches.length > 0) {
+                    updateParallaxFromClient(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+
+            window.addEventListener('mouseleave', () => {
+                state.targetParallaxX = 0;
+                state.targetParallaxY = 0;
+            });
+
+            // --- 3D Perspective Projection ---
+            function project(x, y, z, camOffsetX, camOffsetY) {
+                const safeZ = Math.max(z, 0.05);
+                const scale = focalLength / safeZ;
+                return {
+                    x: centerX + camOffsetX + (x - camOffsetX * 0.0025) * scale,
+                    y: centerY + camOffsetY + (y - camOffsetY * 0.002) * scale,
+                    scale: scale
+                };
+            }
+
+            /**
+             * Clips a 3D line segment (p1 -> p2) against the horizontal floor plane (y <= FLOOR_WORLD_Y).
+             * Returns the visible segment above the floor and any exact floor intersection point.
+             */
+            function clipSegmentToFloor(p1, p2) {
+                const above1 = p1.y <= FLOOR_WORLD_Y;
+                const above2 = p2.y <= FLOOR_WORLD_Y;
+
+                if (above1 && above2) {
+                    return { visible: true, a: p1, b: p2, hit: null };
+                }
+                if (!above1 && !above2) {
+                    return { visible: false, a: null, b: null, hit: null };
+                }
+
+                // Compute exact intersection point on y = FLOOR_WORLD_Y
+                const t = (FLOOR_WORLD_Y - p1.y) / (p2.y - p1.y);
+                const hit = {
+                    x: p1.x + (p2.x - p1.x) * t,
+                    y: FLOOR_WORLD_Y,
+                    z: p1.z + (p2.z - p1.z) * t
+                };
+
+                if (above1) {
+                    return { visible: true, a: p1, b: hit, hit: hit };
+                } else {
+                    return { visible: true, a: hit, b: p2, hit: hit };
+                }
+            }
+
+            // --- Background & Glossy Floor Renderer ---
+            function drawBackgroundAndFloor(horizonY, camOffsetX) {
+                const g = state.glow;
+
+                // 1. Deep cosmic void sky (pure black-indigo at top to rich violet near horizon)
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY + height * 0.15);
+                skyGrad.addColorStop(0, '#03000a');
+                skyGrad.addColorStop(0.55, '#070019');
+                skyGrad.addColorStop(0.85, '#150050');
+                skyGrad.addColorStop(1, '#22007a');
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, width, height);
+
+                // 2. Glossy dark reflective floor base
+                const floorGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+                floorGrad.addColorStop(0, '#16004d');
+                floorGrad.addColorStop(0.28, '#2d0496');
+                floorGrad.addColorStop(0.62, '#1a025e');
+                floorGrad.addColorStop(1, '#040010');
+                ctx.fillStyle = floorGrad;
+                ctx.fillRect(0, horizonY, width, height - horizonY);
+
+                // 3. Central ambient violet-blue floor glow pool
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                const floorGlowX = centerX + camOffsetX * 0.8;
+                const floorGlowY = horizonY + (height - horizonY) * 0.34;
+                const glowRadius = Math.max(width, height) * 0.6;
+                const radialFloor = ctx.createRadialGradient(
+                    floorGlowX, floorGlowY, 10,
+                    floorGlowX, floorGlowY, glowRadius
+                );
+                radialFloor.addColorStop(0, `rgba(115, 38, 255, ${Math.min(0.75, 0.34 * g)})`);
+                radialFloor.addColorStop(0.42, `rgba(72, 16, 220, ${Math.min(0.45, 0.16 * g)})`);
+                radialFloor.addColorStop(1, 'rgba(10, 0, 40, 0)');
+                ctx.fillStyle = radialFloor;
+                ctx.fillRect(0, horizonY - 50, width, height - horizonY + 50);
+
+                // 4. Volumetric purple light haze radiating from the tunnel center & vanishing point
+                const hazeRadius = Math.min(width, height) * 0.58;
+                const volHaze = ctx.createRadialGradient(
+                    centerX + camOffsetX, centerY, 8,
+                    centerX + camOffsetX, centerY, hazeRadius
+                );
+                volHaze.addColorStop(0, `rgba(135, 58, 255, ${Math.min(0.42, 0.16 * g)})`);
+                volHaze.addColorStop(0.35, `rgba(92, 22, 255, ${Math.min(0.32, 0.12 * g)})`);
+                volHaze.addColorStop(0.7, `rgba(55, 10, 185, ${Math.min(0.16, 0.05 * g)})`);
+                volHaze.addColorStop(1, 'rgba(10, 0, 35, 0)');
+                ctx.fillStyle = volHaze;
+                ctx.fillRect(0, 0, width, height);
+                ctx.restore();
+
+                // 5. Soft dark vanishing core in the deep center of the tunnel
+                const voidGrad = ctx.createRadialGradient(
+                    centerX + camOffsetX, centerY, 4,
+                    centerX + camOffsetX, centerY, Math.min(width, height) * 0.22
+                );
+                voidGrad.addColorStop(0, 'rgba(3, 0, 12, 0.88)');
+                voidGrad.addColorStop(0.6, 'rgba(8, 0, 28, 0.38)');
+                voidGrad.addColorStop(1, 'rgba(8, 0, 28, 0)');
+                ctx.fillStyle = voidGrad;
+                ctx.fillRect(0, 0, width, horizonY + 60);
+            }
+
+            // --- Floor Intersection Light Pools & Vertical Reflections ---
+            function drawFloorReflectionAtHit(hit3D, alpha, camOffsetX, camOffsetY) {
+                const p = project(hit3D.x, hit3D.y, hit3D.z, camOffsetX, camOffsetY);
+                if (p.x < -220 || p.x > width + 220 || p.y < 0 || p.y > height + 120) return;
+
+                const g = state.glow;
+                const boost = Math.min(2.2, 0.6 + g * 0.65);
+                const depthFactor = Math.min(1.8, 4.4 / Math.max(hit3D.z, 0.75));
+                const poolRx = 56 * depthFactor * (0.85 + g * 0.15);
+                const poolRy = 16 * depthFactor * (0.85 + g * 0.15);
+                const streakH = 120 * depthFactor * (0.85 + g * 0.15);
+
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+
+                // Vibrant purple floor light pool (perspective ellipse)
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.scale(1, poolRy / poolRx);
+                const poolGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, poolRx);
+                poolGrad.addColorStop(0, `rgba(240, 220, 255, ${Math.min(0.95, 0.62 * alpha * boost)})`);
+                poolGrad.addColorStop(0.25, `rgba(145, 62, 255, ${Math.min(0.82, 0.45 * alpha * boost)})`);
+                poolGrad.addColorStop(0.65, `rgba(88, 22, 255, ${Math.min(0.45, 0.2 * alpha * boost)})`);
+                poolGrad.addColorStop(1, 'rgba(50, 10, 180, 0)');
+                ctx.fillStyle = poolGrad;
+                ctx.beginPath();
+                ctx.arc(0, 0, poolRx, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                // Intense vertical glossy mirror reflection streak stretching downward
+                const streakW = 18 * depthFactor;
+                const streakGrad = ctx.createLinearGradient(p.x, p.y, p.x, p.y + streakH);
+                streakGrad.addColorStop(0, `rgba(220, 180, 255, ${Math.min(0.85, 0.44 * alpha * boost)})`);
+                streakGrad.addColorStop(0.32, `rgba(135, 55, 255, ${Math.min(0.55, 0.22 * alpha * boost)})`);
+                streakGrad.addColorStop(1, 'rgba(60, 10, 200, 0)');
+                ctx.fillStyle = streakGrad;
+                ctx.beginPath();
+                ctx.moveTo(p.x - streakW * 0.45, p.y);
+                ctx.lineTo(p.x + streakW * 0.45, p.y);
+                ctx.lineTo(p.x + streakW * 1.55, p.y + streakH);
+                ctx.lineTo(p.x - streakW * 1.55, p.y + streakH);
+                ctx.closePath();
+                ctx.fill();
+
+                // Blazing white-hot contact spark where neon bar meets glossy floor
+                const sparkR = 15 * depthFactor * (0.85 + g * 0.15);
+                const sparkGrad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, sparkR);
+                sparkGrad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(1.0, 0.98 * alpha * boost)})`);
+                sparkGrad.addColorStop(0.32, `rgba(218, 178, 255, ${Math.min(0.88, 0.58 * alpha * boost)})`);
+                sparkGrad.addColorStop(0.7, `rgba(130, 48, 255, ${Math.min(0.45, 0.25 * alpha * boost)})`);
+                sparkGrad.addColorStop(1, 'rgba(122, 44, 255, 0)');
+                ctx.fillStyle = sparkGrad;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, sparkR, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            // --- Neon Square Tunnel Renderer ---
+            function drawTunnel(camOffsetX, camOffsetY) {
+                // Collect frames sorted from farthest to nearest
+                const frames = [];
+                for (let i = 0; i < NUM_FRAMES; i++) {
+                    // Seamless infinite Z wrap
+                    let z = ((i * FRAME_SPACING - state.zOffset) % TOTAL_DEPTH + TOTAL_DEPTH) % TOTAL_DEPTH;
+                    z += Z_NEAR_CLIP;
+                    frames.push(z);
+                }
+                frames.sort((a, b) => b - a);
+
+                const baseCorners = [
+                    { x: -SQUARE_HALF_SIZE, y: -SQUARE_HALF_SIZE },
+                    { x:  SQUARE_HALF_SIZE, y: -SQUARE_HALF_SIZE },
+                    { x:  SQUARE_HALF_SIZE, y:  SQUARE_HALF_SIZE },
+                    { x: -SQUARE_HALF_SIZE, y:  SQUARE_HALF_SIZE }
+                ];
+
+                ctx.save();
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+
+                for (let f = 0; f < frames.length; f++) {
+                    const z = frames[f];
+                    const normalizedDepth = (z - Z_NEAR_CLIP) / TOTAL_DEPTH; // 0 = near, 1 = far
+
+                    // Smooth fade-in from the deep vanishing point & subtle fade as it passes camera
+                    let alpha = 1.0;
+                    if (normalizedDepth > 0.72) {
+                        alpha = Math.max(0, 1 - (normalizedDepth - 0.72) / 0.28);
+                    } else if (z < 0.75) {
+                        alpha = Math.max(0, (z - Z_NEAR_CLIP) / (0.75 - Z_NEAR_CLIP));
+                    }
+                    if (alpha <= 0.01) continue;
+
+                    // Continuous spiral rotation angle tied strictly to Z for seamless infinite motion
+                    const angle = Math.PI * 0.25 + z * BASE_TWIST_RATE * state.twist;
+                    const cosA = Math.cos(angle);
+                    const sinA = Math.sin(angle);
+
+                    // Compute 4 rotated 3D corners
+                    const pts3D = [];
+                    for (let c = 0; c < 4; c++) {
+                        const bx = baseCorners[c].x;
+                        const by = baseCorners[c].y;
+                        pts3D.push({
+                            x: bx * cosA - by * sinA,
+                            y: bx * sinA + by * cosA,
+                            z: z
+                        });
+                    }
+
+                    // Clip each of the 4 square edges against the floor plane
+                    const visibleSegments = [];
+                    const floorHits = [];
+                    for (let c = 0; c < 4; c++) {
+                        const p1 = pts3D[c];
+                        const p2 = pts3D[(c + 1) % 4];
+                        const clipped = clipSegmentToFloor(p1, p2);
+                        if (clipped.visible) {
+                            const projA = project(clipped.a.x, clipped.a.y, clipped.a.z, camOffsetX, camOffsetY);
+                            const projB = project(clipped.b.x, clipped.b.y, clipped.b.z, camOffsetX, camOffsetY);
+                            visibleSegments.push({ a: projA, b: projB });
+                        }
+                        if (clipped.hit) {
+                            floorHits.push(clipped.hit);
+                        }
+                    }
+
+                    // Draw floor light pools & glossy vertical reflections for floor intersections
+                    for (let h = 0; h < floorHits.length; h++) {
+                        drawFloorReflectionAtHit(floorHits[h], alpha, camOffsetX, camOffsetY);
+                    }
+
+                    if (visibleSegments.length === 0) continue;
+
+                    // Line width scales naturally with perspective
+                    const perspectiveScale = Math.min(2.6, 3.8 / Math.max(z, 0.78));
+                    const g = state.glow;
+                    const glowWidthMult = 0.75 + g * 0.42;
+
+                    // Build path once for all visible segments of this frame
+                    const traceFramePath = () => {
+                        ctx.beginPath();
+                        for (let s = 0; s < visibleSegments.length; s++) {
+                            const seg = visibleSegments[s];
+                            ctx.moveTo(seg.a.x, seg.a.y);
+                            ctx.lineTo(seg.b.x, seg.b.y);
+                        }
+                    };
+
+                    // 4-Pass High-Intensity Additive Neon Bloom
+                    ctx.globalCompositeOperation = 'lighter';
+
+                    // Pass 1: Wide atmospheric deep-violet outer aura with shadowBlur
+                    traceFramePath();
+                    ctx.shadowColor = '#5a12ff';
+                    ctx.shadowBlur = Math.min(52, (16 + 14 * g) * Math.min(1.3, perspectiveScale)) * (isMobile ? 0.52 : 1.0);
+                    ctx.strokeStyle = `rgba(90, 18, 255, ${Math.min(0.78, 0.26 * g * alpha)})`;
+                    ctx.lineWidth = Math.max(4.0, 16.5 * perspectiveScale * glowWidthMult);
+                    ctx.stroke();
+                    ctx.shadowBlur = 0;
+
+                    // Pass 2: Electric purple-indigo mid glow
+                    traceFramePath();
+                    ctx.strokeStyle = `rgba(140, 56, 255, ${Math.min(0.92, 0.48 * g * alpha)})`;
+                    ctx.lineWidth = Math.max(2.4, 8.2 * perspectiveScale * (0.85 + g * 0.2));
+                    ctx.stroke();
+
+                    // Pass 3: Bright lavender inner halo
+                    traceFramePath();
+                    ctx.strokeStyle = `rgba(210, 168, 255, ${Math.min(0.98, 0.68 * g * alpha)})`;
+                    ctx.lineWidth = Math.max(1.4, 3.6 * perspectiveScale);
+                    ctx.stroke();
+
+                    // Pass 4: Blazing white-hot core
+                    traceFramePath();
+                    ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(1.0, 0.98 * alpha)})`;
+                    ctx.lineWidth = Math.max(0.9, 1.85 * perspectiveScale);
+                    ctx.stroke();
+
+                    // Bright specular hot-spot flares/glints along closer neon edges
+                    if (z < 6.8 && visibleSegments.length > 0) {
+                        const maxFlares = Math.min(visibleSegments.length, 2);
+                        for (let s = 0; s < maxFlares; s++) {
+                            const seg = visibleSegments[s];
+                            const tPos = s === 0 ? 0.38 : 0.62;
+                            const midX = seg.a.x + (seg.b.x - seg.a.x) * tPos;
+                            const midY = seg.a.y + (seg.b.y - seg.a.y) * tPos;
+                            const flareR = 28 * perspectiveScale * (0.7 + g * 0.3);
+                            const flareGrad = ctx.createRadialGradient(midX, midY, 0, midX, midY, flareR);
+                            flareGrad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.92, 0.45 * g * alpha)})`);
+                            flareGrad.addColorStop(0.28, `rgba(210, 165, 255, ${Math.min(0.7, 0.3 * g * alpha)})`);
+                            flareGrad.addColorStop(0.6, `rgba(128, 48, 255, ${Math.min(0.4, 0.16 * g * alpha)})`);
+                            flareGrad.addColorStop(1, 'rgba(90, 18, 255, 0)');
+                            ctx.fillStyle = flareGrad;
+                            ctx.beginPath();
+                            ctx.arc(midX, midY, flareR, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
+                }
+
+                ctx.restore();
+            }
+
+            // --- Foreground Translucent Diamond Glass Pedestal ---
+            function drawGlassPedestal(camOffsetX, camOffsetY) {
+                if (!state.showPedestal) return;
+
+                // Pedestal 3D dimensions resting on the glossy floor (y = FLOOR_WORLD_Y)
+                const pedZ = 3.55;
+                const pedRadius = 1.05;     // Diamond half-diagonal
+                const pedHeight = 0.34;
+                const bottomY = FLOOR_WORLD_Y + 0.04;
+                const topY = bottomY - pedHeight;
+
+                // Diamond orientation (45 degrees facing viewer: Front, Right, Back, Left)
+                const topPts = [
+                    project(0,          topY, pedZ - pedRadius, camOffsetX, camOffsetY), // 0: Front
+                    project(pedRadius,  topY, pedZ,             camOffsetX, camOffsetY), // 1: Right
+                    project(0,          topY, pedZ + pedRadius, camOffsetX, camOffsetY), // 2: Back
+                    project(-pedRadius, topY, pedZ,             camOffsetX, camOffsetY)  // 3: Left
+                ];
+
+                const botPts = [
+                    project(0,          bottomY, pedZ - pedRadius, camOffsetX, camOffsetY), // 0: Front
+                    project(pedRadius,  bottomY, pedZ,             camOffsetX, camOffsetY), // 1: Right
+                    project(0,          bottomY, pedZ + pedRadius, camOffsetX, camOffsetY), // 2: Back
+                    project(-pedRadius, bottomY, pedZ,             camOffsetX, camOffsetY)  // 3: Left
+                ];
+
+                // Mirrored reflection points below the pedestal on the glossy floor
+                const refHeight = pedHeight * 1.15;
+                const refPts = [
+                    project(0,          bottomY + refHeight, pedZ - pedRadius, camOffsetX, camOffsetY),
+                    project(pedRadius,  bottomY + refHeight, pedZ,             camOffsetX, camOffsetY),
+                    project(0,          bottomY + refHeight, pedZ + pedRadius, camOffsetX, camOffsetY),
+                    project(-pedRadius, bottomY + refHeight, pedZ,             camOffsetX, camOffsetY)
+                ];
+
+                ctx.save();
+
+                const gBoost = 0.75 + state.glow * 0.25;
+
+                // 1. Enhanced soft under-glow directly beneath the glass pedestal
+                const baseGlow = ctx.createRadialGradient(
+                    botPts[0].x, botPts[0].y + 8, 6,
+                    botPts[0].x, botPts[0].y + 10, Math.abs(botPts[1].x - botPts[3].x) * 0.85
+                );
+                baseGlow.addColorStop(0, `rgba(155, 200, 255, ${Math.min(0.75, 0.44 * gBoost)})`);
+                baseGlow.addColorStop(0.45, `rgba(110, 82, 255, ${Math.min(0.5, 0.24 * gBoost)})`);
+                baseGlow.addColorStop(1, 'rgba(20, 0, 80, 0)');
+                ctx.fillStyle = baseGlow;
+                ctx.beginPath();
+                ctx.ellipse(
+                    botPts[0].x,
+                    botPts[0].y + 8,
+                    Math.abs(botPts[1].x - botPts[3].x) * 0.78,
+                    Math.abs(botPts[0].y - botPts[2].y) * 0.75,
+                    0, 0, Math.PI * 2
+                );
+                ctx.fill();
+
+                // 2. Mirrored Floor Reflection of Front-Left & Front-Right Glass Sides
+                const drawReflectionFace = (bA, bB, rB, rA, alphaTop) => {
+                    const grad = ctx.createLinearGradient(0, bA.y, 0, rA.y);
+                    grad.addColorStop(0, `rgba(130, 175, 255, ${alphaTop})`);
+                    grad.addColorStop(0.45, `rgba(75, 100, 240, ${alphaTop * 0.38})`);
+                    grad.addColorStop(1, 'rgba(25, 10, 110, 0)');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.moveTo(bA.x, bA.y);
+                    ctx.lineTo(bB.x, bB.y);
+                    ctx.lineTo(rB.x, rB.y);
+                    ctx.lineTo(rA.x, rA.y);
+                    ctx.closePath();
+                    ctx.fill();
+                };
+                drawReflectionFace(botPts[3], botPts[0], refPts[0], refPts[3], 0.34);
+                drawReflectionFace(botPts[0], botPts[1], refPts[1], refPts[0], 0.28);
+
+                // 3. Subtle Internal Back Edges (visible through translucent acrylic)
+                ctx.strokeStyle = 'rgba(160, 195, 255, 0.16)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(topPts[2].x, topPts[2].y);
+                ctx.lineTo(botPts[2].x, botPts[2].y);
+                ctx.moveTo(botPts[3].x, botPts[3].y);
+                ctx.lineTo(botPts[2].x, botPts[2].y);
+                ctx.lineTo(botPts[1].x, botPts[1].y);
+                ctx.stroke();
+
+                // 4. Translucent Front-Left Vertical Glass Side
+                const leftSideGrad = ctx.createLinearGradient(topPts[3].x, topPts[3].y, botPts[0].x, botPts[0].y);
+                leftSideGrad.addColorStop(0, 'rgba(65, 85, 230, 0.28)');
+                leftSideGrad.addColorStop(0.5, 'rgba(105, 140, 255, 0.42)');
+                leftSideGrad.addColorStop(1, 'rgba(150, 195, 255, 0.52)');
+                ctx.fillStyle = leftSideGrad;
+                ctx.beginPath();
+                ctx.moveTo(topPts[3].x, topPts[3].y);
+                ctx.lineTo(topPts[0].x, topPts[0].y);
+                ctx.lineTo(botPts[0].x, botPts[0].y);
+                ctx.lineTo(botPts[3].x, botPts[3].y);
+                ctx.closePath();
+                ctx.fill();
+
+                // Subtle vertical refraction highlight on left glass face
+                const leftSheen = ctx.createLinearGradient(topPts[3].x, 0, topPts[0].x, 0);
+                leftSheen.addColorStop(0, 'rgba(255, 255, 255, 0.04)');
+                leftSheen.addColorStop(0.28, 'rgba(180, 215, 255, 0.22)');
+                leftSheen.addColorStop(0.45, 'rgba(110, 140, 255, 0.04)');
+                leftSheen.addColorStop(0.88, 'rgba(210, 232, 255, 0.18)');
+                leftSheen.addColorStop(1, 'rgba(255, 255, 255, 0.26)');
+                ctx.fillStyle = leftSheen;
+                ctx.fill();
+
+                // 5. Translucent Front-Right Vertical Glass Side
+                const rightSideGrad = ctx.createLinearGradient(topPts[0].x, topPts[0].y, botPts[1].x, botPts[1].y);
+                rightSideGrad.addColorStop(0, 'rgba(145, 188, 255, 0.46)');
+                rightSideGrad.addColorStop(0.55, 'rgba(88, 115, 248, 0.36)');
+                rightSideGrad.addColorStop(1, 'rgba(55, 65, 210, 0.24)');
+                ctx.fillStyle = rightSideGrad;
+                ctx.beginPath();
+                ctx.moveTo(topPts[0].x, topPts[0].y);
+                ctx.lineTo(topPts[1].x, topPts[1].y);
+                ctx.lineTo(botPts[1].x, botPts[1].y);
+                ctx.lineTo(botPts[0].x, botPts[0].y);
+                ctx.closePath();
+                ctx.fill();
+
+                // Subtle vertical refraction highlight on right glass face
+                const rightSheen = ctx.createLinearGradient(topPts[0].x, 0, topPts[1].x, 0);
+                rightSheen.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+                rightSheen.addColorStop(0.18, 'rgba(180, 210, 255, 0.06)');
+                rightSheen.addColorStop(0.68, 'rgba(195, 222, 255, 0.2)');
+                // 6. Frosted Glowing Periwinkle-Blue Top Face (Enhanced Luminance)
+                const topGrad = ctx.createLinearGradient(topPts[2].x, topPts[2].y, topPts[0].x, topPts[0].y);
+                topGrad.addColorStop(0, 'rgba(145, 180, 255, 0.78)');
+                topGrad.addColorStop(0.45, 'rgba(178, 208, 255, 0.88)');
+                topGrad.addColorStop(1, 'rgba(222, 236, 255, 0.96)');
+                ctx.fillStyle = topGrad;
+                ctx.beginPath();
+                ctx.moveTo(topPts[0].x, topPts[0].y);
+                ctx.lineTo(topPts[1].x, topPts[1].y);
+                ctx.lineTo(topPts[2].x, topPts[2].y);
+                ctx.lineTo(topPts[3].x, topPts[3].y);
+                ctx.closePath();
+                ctx.fill();
+
+                // 7. Crisp Bright Icy-White Glass Edges & Specular Corner Glow
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.lineJoin = 'round';
+                ctx.lineCap = 'round';
+
+                // Top diamond rim with subtle icy-blue bevel bloom
+                ctx.shadowColor = 'rgba(175, 215, 255, 0.95)';
+                ctx.shadowBlur = 12 * gBoost;
+                ctx.strokeStyle = 'rgba(240, 248, 255, 0.95)';
+                ctx.lineWidth = 1.65;
+                ctx.beginPath();
+                ctx.moveTo(topPts[0].x, topPts[0].y);
+                ctx.lineTo(topPts[1].x, topPts[1].y);
+                ctx.lineTo(topPts[2].x, topPts[2].y);
+                ctx.lineTo(topPts[3].x, topPts[3].y);
+                ctx.closePath();
+                ctx.stroke();
+
+                // Front vertical corner & outer vertical edges
+                ctx.strokeStyle = 'rgba(245, 250, 255, 0.88)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(topPts[0].x, topPts[0].y);
+                ctx.lineTo(botPts[0].x, botPts[0].y);
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+
+                ctx.strokeStyle = 'rgba(205, 228, 255, 0.58)';
+                ctx.lineWidth = 1.15;
+                ctx.beginPath();
+                ctx.moveTo(topPts[3].x, topPts[3].y);
+                ctx.lineTo(botPts[3].x, botPts[3].y);
+                ctx.lineTo(botPts[0].x, botPts[0].y);
+                ctx.lineTo(botPts[1].x, botPts[1].y);
+                ctx.lineTo(topPts[1].x, topPts[1].y);
+                ctx.stroke();
+
+                // Glowing icy highlight on the front bottom apex
+                const apexGlow = ctx.createRadialGradient(botPts[0].x, botPts[0].y, 0, botPts[0].x, botPts[0].y, 32 * gBoost);
+                apexGlow.addColorStop(0, 'rgba(235, 246, 255, 0.72)');
+                apexGlow.addColorStop(0.5, 'rgba(145, 190, 255, 0.28)');
+                apexGlow.addColorStop(1, 'rgba(130, 175, 255, 0)');
+                ctx.fillStyle = apexGlow;
+                ctx.beginPath();
+                ctx.arc(botPts[0].x, botPts[0].y, 32 * gBoost, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            // --- Main Animation Loop (60fps Smooth Delta-Time) ---
+            let lastTime = performance.now();
+
+            function animate(now) {
+                requestAnimationFrame(animate);
+
+                const dt = Math.min((now - lastTime) / 1000, 0.05);
+                lastTime = now;
+
+                // Story Warp Timeline when opened from beach.html (?from=beach)
+                let warpSwayX = 0;
+                let warpSwayY = 0;
+                let moonBloomAlpha = 0;
+                if (fromBeach) {
+                    state.warpTime += dt;
+                    const wt = state.warpTime;
+                    if (wt < 1.5) {
+                        state.speed = 1.0;
+                        state.glow = 1.8;
+                        state.twist = 1.0;
+                    } else if (wt < 4.8) {
+                        const rawU = Math.max(0, Math.min(1, (wt - 1.5) / 3.3));
+                        const u = rawU < 0.5 ? 2 * rawU * rawU : 1 - Math.pow(-2 * rawU + 2, 2) / 2;
+                        state.speed = 1.0 + 2.0 * u;
+                        state.glow = 1.8 + 0.9 * u;
+                        state.twist = 1.0 + 0.35 * u;
+                        warpSwayX = Math.sin(wt * 2.1) * 14 * u;
+                        warpSwayY = Math.cos(wt * 1.7) * 9 * u;
+                    } else {
+                        state.speed = 3.0;
+                        state.glow = 2.7;
+                        state.twist = 1.35;
+                        const bloomU = Math.max(0, Math.min(1, (wt - 4.8) / 1.2));
+                        moonBloomAlpha = bloomU * bloomU;
+                        if (mirrorExitOverlay && !state.exitStarted) {
+                            state.exitStarted = true;
+                            mirrorExitOverlay.style.opacity = '1';
+                            setTimeout(() => {
+                                if (!urlParams.has('noredirect')) {
+                                    window.location.href = 'skyfly.html?from=mirror';
+                                }
+                            }, 1200);
+                        }
+                    }
+                }
+
+                // Smoothly interpolate parallax for buttery camera feel
+                state.parallaxX += (state.targetParallaxX - state.parallaxX) * 0.06;
+                state.parallaxY += (state.targetParallaxY - state.parallaxY) * 0.06;
+
+                if (state.isPlaying) {
+                    state.time += dt;
+                    state.zOffset += dt * 1.85 * state.speed * state.direction;
+                }
+
+                const camOffsetX = state.parallaxX * Math.min(width * 0.045, 36) + warpSwayX;
+                const camOffsetY = state.parallaxY * Math.min(height * 0.035, 26) + warpSwayY;
+
+                // Compute exact horizon Y from the 3D floor plane at z -> infinity
+                const horizonY = centerY + camOffsetY + (FLOOR_WORLD_Y * focalLength) / TOTAL_DEPTH;
+
+                // 1. Background sky & glossy reflective floor
+                drawBackgroundAndFloor(horizonY, camOffsetX);
+
+                // 2. Twisting infinite neon square tunnel + floor light pools & reflections
+                drawTunnel(camOffsetX, camOffsetY);
+
+                // 3. Foreground translucent diamond glass pedestal + reflection
+                drawGlassPedestal(camOffsetX, camOffsetY);
+
+                // 4. Center luminous moonlight bloom during warp finale (4.8s - 6.0s)
+                if (moonBloomAlpha > 0.005) {
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    const bx = centerX + camOffsetX;
+                    const by = centerY + camOffsetY * 0.4;
+                    const maxR = Math.max(width, height) * (0.25 + moonBloomAlpha * 1.1);
+                    const grad = ctx.createRadialGradient(bx, by, 4, bx, by, maxR);
+                    grad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(1, moonBloomAlpha * 1.25)})`);
+                    grad.addColorStop(0.45, `rgba(219, 234, 254, ${Math.min(0.9, moonBloomAlpha * 0.9)})`);
+                    grad.addColorStop(1, 'rgba(99, 102, 241, 0)');
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(0, 0, width, height);
+                    ctx.restore();
+                }
+            }
+
+            // --- Minimal HUD Event Listeners ---
+            const hudToggleBtn = document.getElementById('hudToggleBtn');
+            const hudPanel = document.getElementById('hudPanel');
+            const glowSlider = document.getElementById('glowSlider');
+            const glowVal = document.getElementById('glowVal');
+            const speedSlider = document.getElementById('speedSlider');
+            const speedVal = document.getElementById('speedVal');
+            const twistSlider = document.getElementById('twistSlider');
+            const twistVal = document.getElementById('twistVal');
+            const playPauseBtn = document.getElementById('playPauseBtn');
+            const playPauseIcon = document.getElementById('playPauseIcon');
+            const playPauseText = document.getElementById('playPauseText');
+            const directionBtn = document.getElementById('directionBtn');
+            const directionIcon = document.getElementById('directionIcon');
+            const directionText = document.getElementById('directionText');
+            const pedestalBtn = document.getElementById('pedestalBtn');
+            const pedestalStatus = document.getElementById('pedestalStatus');
+            const resetBtn = document.getElementById('resetBtn');
+
+            hudToggleBtn.addEventListener('click', () => {
+                hudPanel.classList.toggle('hidden-panel');
+            });
+
+            glowSlider.addEventListener('input', (e) => {
+                state.glow = parseFloat(e.target.value);
+                glowVal.textContent = state.glow.toFixed(2).replace(/\.00$/, '.0') + 'x';
+            });
+
+            speedSlider.addEventListener('input', (e) => {
+                state.speed = parseFloat(e.target.value);
+                speedVal.textContent = state.speed.toFixed(2).replace(/\.00$/, '.0') + 'x';
+            });
+
+            twistSlider.addEventListener('input', (e) => {
+                state.twist = parseFloat(e.target.value);
+                twistVal.textContent = state.twist.toFixed(2).replace(/\.00$/, '.0') + 'x';
+            });
+
+            playPauseBtn.addEventListener('click', () => {
+                state.isPlaying = !state.isPlaying;
+                playPauseIcon.textContent = state.isPlaying ? '❚❚' : '▶';
+                playPauseText.textContent = state.isPlaying ? 'Pause' : 'Play';
+            });
+
+            directionBtn.addEventListener('click', () => {
+                state.direction *= -1;
+                directionIcon.textContent = state.direction === 1 ? '↑' : '↓';
+                directionText.textContent = state.direction === 1 ? 'Forward' : 'Reverse';
+            });
+
+            pedestalBtn.addEventListener('click', () => {
+                state.showPedestal = !state.showPedestal;
+                pedestalStatus.textContent = state.showPedestal ? 'Visible' : 'Hidden';
+                pedestalStatus.className = state.showPedestal
+                    ? 'rounded-full bg-purple-500/40 px-2 py-0.5 text-[10px] text-purple-100'
+                    : 'rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-purple-200/60';
+            });
+
+            resetBtn.addEventListener('click', () => {
+                state.glow = 1.8;
+                state.speed = 1.0;
+                state.twist = 1.0;
+                state.direction = 1;
+                state.isPlaying = true;
+                state.showPedestal = true;
+
+                glowSlider.value = '1.8';
+                glowVal.textContent = '1.8x';
+                speedSlider.value = '1.0';
+                speedVal.textContent = '1.0x';
+                twistSlider.value = '1.0';
+                twistVal.textContent = '1.0x';
+                playPauseIcon.textContent = '❚❚';
+                playPauseText.textContent = 'Pause';
+                directionIcon.textContent = '↑';
+                directionText.textContent = 'Forward';
+                pedestalStatus.textContent = 'Visible';
+                pedestalStatus.className = 'rounded-full bg-purple-500/40 px-2 py-0.5 text-[10px] text-purple-100';
+            });
+
+            function startMirrorLoop() {
+                lastTime = performance.now();
+                if (fromBeach && mirrorEntryOverlay) {
+                    requestAnimationFrame(() => {
+                        mirrorEntryOverlay.style.opacity = '0';
+                        mirrorEntryOverlay.style.pointerEvents = 'none';
+                    });
+                }
+                requestAnimationFrame(animate);
+            }
+
+            if (document.readyState === 'complete' || document.readyState === 'interactive') {
+                startMirrorLoop();
+            } else {
+                window.addEventListener('DOMContentLoaded', startMirrorLoop, { once: true });
+            }
+        })();
+    </script>
+</body>
+</html>

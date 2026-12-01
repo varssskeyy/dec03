@@ -1,0 +1,1390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>3D Architectural Compound Wall Assembly</title>
+
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #e8eaed;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    /* Subtle safe-area spacing for mobile bottom toolbar */
+    .toolbar-wrap {
+      padding-bottom: max(16px, env(safe-area-inset-bottom));
+    }
+  </style>
+
+  <!-- Three.js v0.169.0 ES Module Import Map -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- Fullscreen 3D Architectural Studio Canvas -->
+  <div id="canvas-container" aria-label="Interactive 3D Compound Wall"></div>
+
+  <!-- Minimalist Frosted Glass Floating Control Toolbar -->
+  <div class="toolbar-wrap fixed inset-x-0 bottom-0 z-20 flex justify-center px-3 pointer-events-none">
+    <div
+      class="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-4 sm:py-2.5 rounded-full bg-white/75 backdrop-blur-md border border-slate-900/10 shadow-[0_8px_30px_rgba(15,23,42,0.10)] text-slate-800"
+      role="toolbar"
+      aria-label="Wall Assembly Controls"
+    >
+      <!-- Play / Pause -->
+      <button
+        id="btn-play-pause"
+        type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium bg-slate-900 text-white hover:bg-slate-800 active:scale-95 transition cursor-pointer"
+      >
+        <svg id="icon-pause" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <rect x="6" y="4" width="4" height="16" rx="1" />
+          <rect x="14" y="4" width="4" height="16" rx="1" />
+        </svg>
+        <svg id="icon-play" class="w-3.5 h-3.5 hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M6.5 4.5v15l13-7.5-13-7.5z" />
+        </svg>
+        <span id="label-play-pause">Pause</span>
+      </button>
+
+      <!-- Replay -->
+      <button
+        id="btn-replay"
+        type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium bg-slate-900/5 hover:bg-slate-900/10 text-slate-800 active:scale-95 transition cursor-pointer"
+      >
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+        <span>Replay</span>
+      </button>
+
+      <!-- Speed Toggle (1x, 2x, 4x) -->
+      <button
+        id="btn-speed"
+        type="button"
+        class="inline-flex items-center justify-center min-w-[46px] px-2.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-slate-900/5 hover:bg-slate-900/10 text-slate-800 active:scale-95 transition cursor-pointer tabular-nums"
+        title="Toggle Assembly Speed"
+      >
+        1x
+      </button>
+
+      <!-- Complete Instantly -->
+      <button
+        id="btn-complete"
+        type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium bg-slate-900/5 hover:bg-slate-900/10 text-slate-800 active:scale-95 transition cursor-pointer"
+      >
+        <span>Complete</span>
+      </button>
+
+      <!-- Divider -->
+      <div class="hidden sm:block w-px h-5 bg-slate-900/15 mx-0.5" aria-hidden="true"></div>
+
+      <!-- Subtle Brick Progress Counter -->
+      <div class="px-2.5 py-1 rounded-full bg-slate-900/[0.04] text-[11px] sm:text-xs font-medium text-slate-600 tabular-nums">
+        Bricks: <span id="brick-counter" class="text-slate-900 font-semibold">0 / 0</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       THREE.JS ARCHITECTURAL WALL & BRICK-BY-BRICK ASSEMBLY ENGINE
+       ========================================================================= -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+    // =========================================================================
+    // 1. ARCHITECTURAL DIMENSIONS & CONSTANTS
+    // =========================================================================
+    const NUM_BAYS = 3;
+    const PILLAR_SPACING = 4.0;              // Center-to-center distance between pillars
+    const PILLAR_RADIUS = 0.205;             // Scalloped pillar base radius
+    const CLEAR_BAY_W = 3.60;                // Clear masonry span between pillars
+    const TOTAL_PLINTH_W = NUM_BAYS * PILLAR_SPACING + 0.72; // 12.72 units total
+
+    // Stage 1: Red Clay Plinth (3 courses)
+    const PLINTH_COURSES = 3;
+    const RED_BRICK_W = 0.344;
+    const RED_BRICK_H = 0.162;
+    const RED_MORTAR = 0.016;
+    const RED_PITCH_X = RED_BRICK_W + RED_MORTAR; // 0.36
+    const RED_PITCH_Y = RED_BRICK_H + RED_MORTAR; // 0.178
+    const PLINTH_DEPTH = 0.62;
+    const PLINTH_TOP_Y = PLINTH_COURSES * RED_PITCH_Y; // 0.534
+
+    // Stage 2: Gray Concrete Brick Wall (12 courses per bay)
+    const GRAY_COURSES = 12;
+    const GRAY_BRICK_W = 0.344;
+    const GRAY_BRICK_H = 0.164;
+    const GRAY_MORTAR = 0.016;
+    const GRAY_PITCH_X = GRAY_BRICK_W + GRAY_MORTAR; // 0.36
+    const GRAY_PITCH_Y = GRAY_BRICK_H + GRAY_MORTAR; // 0.18
+    const GRAY_WALL_DEPTH = 0.32;
+    const GRAY_WALL_TOP_Y = PLINTH_TOP_Y + GRAY_COURSES * GRAY_PITCH_Y; // 2.694
+
+    // Stage 3: Perforated Breeze-Block Lattice Band
+    const LATTICE_BLOCKS_PER_BAY = 6;        // 6 blocks x 2 columns = 12 vertical slots per row per bay
+    const LATTICE_BLOCK_W = CLEAR_BAY_W / LATTICE_BLOCKS_PER_BAY; // 0.60
+    const LATTICE_HEIGHT = 0.56;
+    const LATTICE_DEPTH = 0.28;
+    const LATTICE_TOP_Y = GRAY_WALL_TOP_Y + LATTICE_HEIGHT; // 3.254
+
+    // Stage 4: Precast Concrete Coping Rail
+    const COPING_SEGS_PER_BAY = 3;
+    const COPING_H = 0.115;
+    const COPING_DEPTH = 0.36;
+    const COPING_TOP_Y = LATTICE_TOP_Y + COPING_H; // 3.369
+
+    // Stage 2B & 5: Pillars (24 Scalloped Rings + Red Brick Collar + Stepped Pyramid Cap)
+    const PILLAR_XS = [-6.0, -2.0, 2.0, 6.0];
+    const PILLAR_RINGS = 24;
+    const PILLAR_SHAFT_H = COPING_TOP_Y - PLINTH_TOP_Y; // 2.835
+    const RING_H = PILLAR_SHAFT_H / PILLAR_RINGS;       // ~0.1181
+
+    const COLLAR_W = 0.50;
+    const COLLAR_H = 0.23;
+    const CAP_BASE_Y = COPING_TOP_Y + COLLAR_H;
+
+    // =========================================================================
+    // 2. DETERMINISTIC PRNG FOR CONSISTENT TEXTURES & BRICK VARIATION
+    // =========================================================================
+    let prngSeed = 42197;
+    function rand() {
+      prngSeed = (prngSeed * 16807) % 2147483647;
+      return (prngSeed - 1) / 2147483646;
+    }
+
+    // =========================================================================
+    // 3. PROCEDURAL PHOTOREALISTIC CANVAS TEXTURES
+    // =========================================================================
+
+    /**
+     * Weathered Red Clay Brick Albedo + Bump Map
+     */
+    function createClayBrickTextures() {
+      const size = 512;
+      const cCanvas = document.createElement('canvas');
+      cCanvas.width = size;
+      cCanvas.height = size;
+      const cCtx = cCanvas.getContext('2d');
+
+      const bCanvas = document.createElement('canvas');
+      bCanvas.width = size;
+      bCanvas.height = size;
+      const bCtx = bCanvas.getContext('2d');
+
+      // Neutral-light warm clay base (tinted further per instance via setColorAt)
+      cCtx.fillStyle = '#d2c8c4';
+      cCtx.fillRect(0, 0, size, size);
+
+      bCtx.fillStyle = '#909090';
+      bCtx.fillRect(0, 0, size, size);
+
+      // Subtle horizontal kiln extrusion streaks
+      for (let y = 0; y < size; y += 3) {
+        const shade = (Math.random() - 0.5) * 14;
+        cCtx.fillStyle = shade > 0 ? `rgba(255,245,235,${shade / 260})` : `rgba(60,30,20,${-shade / 240})`;
+        cCtx.fillRect(0, y, size, 2 + Math.random() * 2);
+
+        const bv = Math.max(0, Math.min(255, 144 + shade * 1.4));
+        bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+        bCtx.fillRect(0, y, size, 2);
+      }
+
+      // Fine terracotta mineral grit & porous pits
+      for (let i = 0; i < 9000; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const r = 0.8 + Math.random() * 2.2;
+        const dark = Math.random() > 0.42;
+        cCtx.fillStyle = dark
+          ? `rgba(72, 34, 24, ${0.06 + Math.random() * 0.14})`
+          : `rgba(255, 244, 232, ${0.05 + Math.random() * 0.10})`;
+        cCtx.fillRect(x, y, r, r);
+
+        const bv = dark ? 60 + Math.random() * 45 : 175 + Math.random() * 50;
+        bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+        bCtx.fillRect(x, y, r, r);
+      }
+
+      // Subtle weathered mortar dust near edges
+      const edgeGrad = cCtx.createRadialGradient(size / 2, size / 2, size * 0.25, size / 2, size / 2, size * 0.68);
+      edgeGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      edgeGrad.addColorStop(1, 'rgba(95, 65, 55, 0.12)');
+      cCtx.fillStyle = edgeGrad;
+      cCtx.fillRect(0, 0, size, size);
+
+      const map = new THREE.CanvasTexture(cCanvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.anisotropy = 8;
+
+      const bumpMap = new THREE.CanvasTexture(bCanvas);
+      bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+      bumpMap.anisotropy = 8;
+
+      return { map, bumpMap };
+    }
+
+    /**
+     * Granular Matte Concrete Albedo + Bump Map (for gray bricks, pillars, lattice, caps)
+     */
+    function createConcreteTextures() {
+      const size = 512;
+      const cCanvas = document.createElement('canvas');
+      cCanvas.width = size;
+      cCanvas.height = size;
+      const cCtx = cCanvas.getContext('2d');
+
+      const bCanvas = document.createElement('canvas');
+      bCanvas.width = size;
+      bCanvas.height = size;
+      const bCtx = bCanvas.getContext('2d');
+
+      cCtx.fillStyle = '#eaecef';
+      cCtx.fillRect(0, 0, size, size);
+
+      bCtx.fillStyle = '#888888';
+      bCtx.fillRect(0, 0, size, size);
+
+      // Soft cloudy cement mottling
+      for (let i = 0; i < 65; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const rad = 28 + Math.random() * 75;
+        const g = cCtx.createRadialGradient(x, y, 2, x, y, rad);
+        const light = Math.random() > 0.5;
+        g.addColorStop(0, light ? 'rgba(255,255,255,0.08)' : 'rgba(95,104,112,0.075)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        cCtx.fillStyle = g;
+        cCtx.beginPath();
+        cCtx.arc(x, y, rad, 0, Math.PI * 2);
+        cCtx.fill();
+      }
+
+      // Fine sand aggregate grain & micro air-void pores
+      for (let i = 0; i < 11000; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const s = 0.8 + Math.random() * 1.9;
+        const dark = Math.random() > 0.48;
+        cCtx.fillStyle = dark
+          ? `rgba(82, 88, 94, ${0.05 + Math.random() * 0.11})`
+          : `rgba(255, 255, 255, ${0.06 + Math.random() * 0.10})`;
+        cCtx.fillRect(x, y, s, s);
+
+        const bv = dark ? 70 + Math.random() * 50 : 165 + Math.random() * 65;
+        bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+        bCtx.fillRect(x, y, s, s);
+      }
+
+      const map = new THREE.CanvasTexture(cCanvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.anisotropy = 8;
+
+      const bumpMap = new THREE.CanvasTexture(bCanvas);
+      bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+      bumpMap.anisotropy = 8;
+
+      return { map, bumpMap };
+    }
+
+    /**
+     * Square Pillar Red-Brick Collar Texture (2 thin courses of red clay brick with crisp mortar lines)
+     */
+    function createRedCollarTextures() {
+      const size = 512;
+      const cCanvas = document.createElement('canvas');
+      cCanvas.width = size;
+      cCanvas.height = size;
+      const cCtx = cCanvas.getContext('2d');
+
+      const bCanvas = document.createElement('canvas');
+      bCanvas.width = size;
+      bCanvas.height = size;
+      const bCtx = bCanvas.getContext('2d');
+
+      // Recessed light-gray mortar background
+      cCtx.fillStyle = '#c8c4be';
+      cCtx.fillRect(0, 0, size, size);
+
+      bCtx.fillStyle = '#282828';
+      bCtx.fillRect(0, 0, size, size);
+
+      const rows = 3;
+      const cols = 3;
+      const mortar = 14;
+      const rowH = (size - mortar * (rows + 1)) / rows;
+      const colW = (size - mortar * cols) / cols;
+
+      const palette = ['#a94838', '#993e2f', '#b55240', '#8f392c'];
+
+      for (let r = 0; r < rows; r++) {
+        const offsetX = (r % 2 === 1) ? colW * 0.5 : 0;
+        const y = mortar + r * (rowH + mortar);
+
+        for (let c = -1; c <= cols; c++) {
+          const x = offsetX + c * (colW + mortar);
+          cCtx.fillStyle = palette[(r * 3 + c + 4) % palette.length];
+          cCtx.fillRect(x, y, colW, rowH);
+
+          bCtx.fillStyle = '#dedede';
+          bCtx.fillRect(x, y, colW, rowH);
+
+          // Fine clay grit inside each brick
+          for (let g = 0; g < 160; g++) {
+            const gx = x + Math.random() * colW;
+            const gy = y + Math.random() * rowH;
+            cCtx.fillStyle = Math.random() > 0.5 ? 'rgba(60,22,14,0.16)' : 'rgba(255,230,210,0.10)';
+            cCtx.fillRect(gx, gy, 3, 3);
+          }
+        }
+      }
+
+      const map = new THREE.CanvasTexture(cCanvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 8;
+
+      const bumpMap = new THREE.CanvasTexture(bCanvas);
+      bumpMap.anisotropy = 8;
+
+      return { map, bumpMap };
+    }
+
+    // =========================================================================
+    // 4. CUSTOM ARCHITECTURAL 3D GEOMETRIES
+    // =========================================================================
+
+    /**
+     * Sculpted Scalloped / Chevron-Ribbed Concrete Pillar Ring
+     * Replicates the distinctive wavy horizontal chevron texture stacked up each cylindrical pillar.
+     */
+    function createScallopedRingGeometry(radius, height) {
+      const radialSegs = 64;
+      const heightSegs = 8;
+      const geo = new THREE.CylinderGeometry(radius, radius, height, radialSegs, heightSegs, false);
+      const pos = geo.attributes.position;
+
+      const wavesAround = 14; // Scalloped chevron ripples around circumference
+
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vy = pos.getY(i);
+        const vz = pos.getZ(i);
+        const r = Math.hypot(vx, vz);
+
+        if (r > 0.001) {
+          const angle = Math.atan2(vz, vx);
+          const vNorm = (vy + height * 0.5) / height; // 0 = bottom edge, 1 = top edge
+
+          // Recessed horizontal mortar/stacking groove at top & bottom of each ring
+          const profileBulge = Math.sin(vNorm * Math.PI); // 0 at seams, 1 at ring belly
+          // Chevron / scalloped radial wave
+          const chevronPhase = angle * wavesAround + Math.abs(vNorm - 0.5) * 3.8;
+          const scallop = Math.cos(chevronPhase) * 0.015 * (0.35 + 0.65 * profileBulge);
+
+          // Slight wavy vertical undulation along the seam for authentic hand-cast chevron look
+          const waveY = Math.sin(angle * wavesAround) * 0.011;
+
+          const newR = radius - 0.012 + profileBulge * 0.022 + scallop;
+          const scale = newR / r;
+
+          pos.setXYZ(i, vx * scale, vy + waveY, vz * scale);
+        }
+      }
+
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    /**
+     * Precast Perforated Breeze-Block / Lattice Unit
+     * Features 2 horizontal rows x 2 columns of genuine see-through vertical rounded-rectangle (pill) slots.
+     */
+    function createPerforatedLatticeBlockGeometry(width, height, depth) {
+      const hw = width * 0.5;
+      const hh = height * 0.5;
+
+      const outerShape = new THREE.Shape();
+      outerShape.moveTo(-hw, -hh);
+      outerShape.lineTo(hw, -hh);
+      outerShape.lineTo(hw, hh);
+      outerShape.lineTo(-hw, hh);
+      outerShape.closePath();
+
+      // Helper to add a vertical pill / rounded-rectangle hole
+      function addPillHole(cx, cy, slotW, slotH) {
+        const r = slotW * 0.46;
+        const x0 = cx - slotW * 0.5;
+        const x1 = cx + slotW * 0.5;
+        const y0 = cy - slotH * 0.5;
+        const y1 = cy + slotH * 0.5;
+
+        const hole = new THREE.Path();
+        hole.moveTo(x0 + r, y0);
+        hole.lineTo(x1 - r, y0);
+        hole.quadraticCurveTo(x1, y0, x1, y0 + r);
+        hole.lineTo(x1, y1 - r);
+        hole.quadraticCurveTo(x1, y1, x1 - r, y1);
+        hole.lineTo(x0 + r, y1);
+        hole.quadraticCurveTo(x0, y1, x0, y1 - r);
+        hole.lineTo(x0, y0 + r);
+        hole.quadraticCurveTo(x0, y0, x0 + r, y0);
+        outerShape.holes.push(hole);
+      }
+
+      // 2 rows x 2 columns of crisp vertical pill openings per 0.60-wide block
+      const colOffsets = [-width * 0.25, width * 0.25];
+      const rowOffsets = [-height * 0.225, height * 0.225];
+      const slotW = width * 0.27;
+      const slotH = height * 0.34;
+
+      for (const cy of rowOffsets) {
+        for (const cx of colOffsets) {
+          addPillHole(cx, cy, slotW, slotH);
+        }
+      }
+
+      const extrudeSettings = {
+        depth: depth - 0.016,
+        bevelEnabled: true,
+        bevelThickness: 0.008,
+        bevelSize: 0.006,
+        bevelSegments: 2,
+        curveSegments: 10
+      };
+
+      const geo = new THREE.ExtrudeGeometry(outerShape, extrudeSettings);
+      geo.center();
+      return geo;
+    }
+
+    /**
+     * Stepped Off-White Pyramidal Concrete Pillar Cap
+     * Combines a beveled overhanging base lip with subtle stepped horizontal ridge tiers on the pyramid slopes.
+     */
+    function createSteppedPyramidCapGeometry() {
+      const tiers = [
+        // [bottomHalfW, topHalfW, y0, y1]
+        [0.34, 0.35, 0.00, 0.045], // Overhanging drip lip
+        [0.35, 0.31, 0.045, 0.075], // Beveled shoulder
+        [0.30, 0.24, 0.075, 0.135], // Tier 1 ridge
+        [0.245, 0.18, 0.135, 0.195], // Tier 2 ridge
+        [0.185, 0.12, 0.195, 0.255], // Tier 3 ridge
+        [0.125, 0.055, 0.255, 0.315] // Tier 4 finial crown
+      ];
+
+      const positions = [];
+      const uvs = [];
+
+      function pushQuad(p0, p1, p2, p3, uScale = 1) {
+        positions.push(
+          p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2],
+          p0[0], p0[1], p0[2], p2[0], p2[1], p2[2], p3[0], p3[1], p3[2]
+        );
+        uvs.push(
+          0, 0, uScale, 0, uScale, 1,
+          0, 0, uScale, 1, 0, 1
+        );
+      }
+
+      for (const [bw, tw, y0, y1] of tiers) {
+        const b = [
+          [-bw, y0, bw], [bw, y0, bw], [bw, y0, -bw], [-bw, y0, -bw]
+        ];
+        const t = [
+          [-tw, y1, tw], [tw, y1, tw], [tw, y1, -tw], [-tw, y1, -tw]
+        ];
+        // 4 sides
+        pushQuad(b[0], b[1], t[1], t[0]);
+        pushQuad(b[1], b[2], t[2], t[1]);
+        pushQuad(b[2], b[3], t[3], t[2]);
+        pushQuad(b[3], b[0], t[0], t[3]);
+        // Bottom cap on first tier
+        if (y0 === 0.0) {
+          pushQuad(b[3], b[2], b[1], b[0]);
+        }
+        // Top cap on each step ledge
+        pushQuad(t[0], t[1], t[2], t[3]);
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // =========================================================================
+    // 5. SCENE, STUDIO LIGHTING & ORBIT CONTROLS
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xe8eaed);
+    scene.fog = new THREE.Fog(0xe8eaed, 28, 62);
+
+    const camera = new THREE.PerspectiveCamera(
+      36,
+      container.clientWidth / container.clientHeight,
+      0.1,
+      100
+    );
+
+    // Responsive hero framing (pulls back slightly on narrow portrait mobile screens)
+    function setInitialCameraPosition() {
+      const aspect = container.clientWidth / container.clientHeight;
+      const dist = aspect < 0.85 ? 19.5 : (aspect < 1.25 ? 15.2 : 12.6);
+      camera.position.set(dist * 0.28, 3.65, dist * 0.96);
+    }
+    setInitialCameraPosition();
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.04;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    // Subtle Studio RoomEnvironment Reflections
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.42;
+    pmremGenerator.dispose();
+
+    // Smooth Damped OrbitControls
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.target.set(0, 1.85, 0);
+    controls.minDistance = 4.5;
+    controls.maxDistance = 28.0;
+    controls.minPolarAngle = 0.14;
+    controls.maxPolarAngle = Math.PI / 2 - 0.025;
+    controls.update();
+
+    // Neutral Seamless Shadow-Receiving Architectural Studio Floor
+    const floorGeo = new THREE.PlaneGeometry(90, 90);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0xe8eaed,
+      roughness: 0.94,
+      metalness: 0.0
+    });
+    const studioFloor = new THREE.Mesh(floorGeo, floorMat);
+    studioFloor.rotation.x = -Math.PI / 2;
+    studioFloor.position.y = 0;
+    studioFloor.receiveShadow = true;
+    scene.add(studioFloor);
+
+    // Soft grounded shadow plane directly under the plinth footprint
+    const shadowCatcher = new THREE.Mesh(
+      new THREE.PlaneGeometry(90, 90),
+      new THREE.ShadowMaterial({ opacity: 0.22 })
+    );
+    shadowCatcher.rotation.x = -Math.PI / 2;
+    shadowCatcher.position.y = 0.002;
+    shadowCatcher.receiveShadow = true;
+    scene.add(shadowCatcher);
+
+    // Crisp 3-Point Architectural Studio Lighting Rig
+    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0xcbd0d6, 0.78);
+    scene.add(hemiLight);
+
+    // Warm Key Sunlight (casts soft PCF shadows across brick recesses & through lattice slots)
+    const sunKeyLight = new THREE.DirectionalLight(0xfff6e9, 1.65);
+    sunKeyLight.position.set(8.5, 13.5, 10.5);
+    sunKeyLight.castShadow = true;
+    sunKeyLight.shadow.mapSize.set(2048, 2048);
+    sunKeyLight.shadow.camera.near = 2.0;
+    sunKeyLight.shadow.camera.far = 36.0;
+    sunKeyLight.shadow.camera.left = -10.0;
+    sunKeyLight.shadow.camera.right = 10.0;
+    sunKeyLight.shadow.camera.top = 7.5;
+    sunKeyLight.shadow.camera.bottom = -3.5;
+    sunKeyLight.shadow.bias = -0.0004;
+    sunKeyLight.shadow.normalBias = 0.018;
+    sunKeyLight.shadow.radius = 3.2;
+    scene.add(sunKeyLight);
+
+    // Cool Studio Fill Light (left-front)
+    const coolFillLight = new THREE.DirectionalLight(0xdce8f8, 0.62);
+    coolFillLight.position.set(-10.0, 6.5, 7.0);
+    scene.add(coolFillLight);
+
+    // Subtle Rim Light (behind wall, highlights top pyramidal caps & lattice depth)
+    const rimLight = new THREE.DirectionalLight(0xfff4ea, 0.58);
+    rimLight.position.set(-2.5, 9.0, -11.0);
+    scene.add(rimLight);
+
+    // =========================================================================
+    // 6. MATERIALS & SHARED GEOMETRIES
+    // =========================================================================
+    const clayTex = createClayBrickTextures();
+    const concreteTex = createConcreteTextures();
+    const collarTex = createRedCollarTextures();
+
+    const matRedBrick = new THREE.MeshStandardMaterial({
+      color: 0xffffff, // Tinted per brick instance via setColorAt
+      map: clayTex.map,
+      bumpMap: clayTex.bumpMap,
+      bumpScale: 0.016,
+      roughness: 0.86,
+      metalness: 0.0
+    });
+
+    const matGrayBrick = new THREE.MeshStandardMaterial({
+      color: 0xffffff, // Tinted per brick instance via setColorAt
+      map: concreteTex.map,
+      bumpMap: concreteTex.bumpMap,
+      bumpScale: 0.014,
+      roughness: 0.85,
+      metalness: 0.0
+    });
+
+    const matPrecastConcrete = new THREE.MeshStandardMaterial({
+      color: 0xd9dfe2,
+      map: concreteTex.map,
+      bumpMap: concreteTex.bumpMap,
+      bumpScale: 0.012,
+      roughness: 0.82,
+      metalness: 0.0
+    });
+
+    const matCapWhite = new THREE.MeshStandardMaterial({
+      color: 0xe6e9ec,
+      map: concreteTex.map,
+      bumpMap: concreteTex.bumpMap,
+      bumpScale: 0.009,
+      roughness: 0.78,
+      metalness: 0.0
+    });
+
+    const matRedCollar = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: collarTex.map,
+      bumpMap: collarTex.bumpMap,
+      bumpScale: 0.018,
+      roughness: 0.84,
+      metalness: 0.0
+    });
+
+    const matPlinthMortar = new THREE.MeshStandardMaterial({
+      color: 0xc9c6c0,
+      roughness: 0.94,
+      metalness: 0.0
+    });
+
+    const matGrayMortar = new THREE.MeshStandardMaterial({
+      color: 0x7c8287,
+      roughness: 0.95,
+      metalness: 0.0
+    });
+
+    // Beveled Brick Geometries via RoundedBoxGeometry
+    const geoRedFull = new RoundedBoxGeometry(RED_BRICK_W, RED_BRICK_H, PLINTH_DEPTH, 2, 0.014);
+    const geoRedHalf = new RoundedBoxGeometry((RED_BRICK_W - RED_MORTAR) * 0.5, RED_BRICK_H, PLINTH_DEPTH, 2, 0.014);
+
+    const geoGrayFull = new RoundedBoxGeometry(GRAY_BRICK_W, GRAY_BRICK_H, GRAY_WALL_DEPTH, 2, 0.012);
+    const geoGrayHalf = new RoundedBoxGeometry((GRAY_BRICK_W - GRAY_MORTAR) * 0.5, GRAY_BRICK_H, GRAY_WALL_DEPTH, 2, 0.012);
+
+    const geoScallopedRing = createScallopedRingGeometry(PILLAR_RADIUS, RING_H);
+    const geoLatticeBlock = createPerforatedLatticeBlockGeometry(LATTICE_BLOCK_W - 0.006, LATTICE_HEIGHT, LATTICE_DEPTH);
+    const geoCopingSeg = new RoundedBoxGeometry(CLEAR_BAY_W / COPING_SEGS_PER_BAY - 0.008, COPING_H, COPING_DEPTH, 2, 0.014);
+    const geoRedCollar = new RoundedBoxGeometry(COLLAR_W, COLLAR_H, COLLAR_W, 2, 0.012);
+    const geoPyramidCap = createSteppedPyramidCapGeometry();
+
+    // =========================================================================
+    // 7. COMPUTE EXACT ARCHITECTURAL LAYOUT & ASSEMBLY QUEUE
+    // =========================================================================
+    const wallGroup = new THREE.Group();
+    scene.add(wallGroup);
+
+    const redFullSpecs = [];
+    const redHalfSpecs = [];
+    const grayFullSpecs = [];
+    const grayHalfSpecs = [];
+    const ringSpecs = [];
+    const latticeSpecs = [];
+    const copingSpecs = [];
+    const collarSpecs = [];
+    const capSpecs = [];
+
+    // Mortar core strips revealed smoothly as each course builds
+    const mortarStrips = [];
+
+    // Color palettes for subtle photorealistic per-brick variation
+    const redPalette = [
+      new THREE.Color('#ad4d3b'),
+      new THREE.Color('#9c4232'),
+      new THREE.Color('#b85945'),
+      new THREE.Color('#8e3b2d'),
+      new THREE.Color('#a64938'),
+      new THREE.Color('#b3523f')
+    ];
+
+    const grayPalette = [
+      new THREE.Color('#d2d7da'),
+      new THREE.Color('#dadfe1'),
+      new THREE.Color('#cdd3d6'),
+      new THREE.Color('#e0e4e6'),
+      new THREE.Color('#d5dadd')
+    ];
+
+    // Helper: creates a recessed mortar core strip for a course so zero light leaks occur
+    function addMortarStrip(xLeft, width, yCenter, height, depth, material, startTime, endTime) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+      // Pivot scaling from left edge so mortar grows left-to-right behind newly laid bricks
+      mesh.geometry.translate(width * 0.5, 0, 0);
+      mesh.position.set(xLeft, yCenter, 0);
+      mesh.scale.set(0.0001, 1, 1);
+      mesh.visible = false;
+      mesh.receiveShadow = true;
+      wallGroup.add(mesh);
+
+      mortarStrips.push({ mesh, startTime, endTime });
+    }
+
+    // Unified chronological assembly list
+    const assemblyQueue = [];
+    let cursorTime = 0.25; // Brief 0.25s studio beat before first brick drops
+
+    // -------------------------------------------------------------------------
+    // STAGE 1: RED CLAY BRICK PLINTH (3 COURSES, RUNNING BOND)
+    // -------------------------------------------------------------------------
+    const plinthStartX = -TOTAL_PLINTH_W * 0.5;
+    const redFullCountEven = Math.round(TOTAL_PLINTH_W / RED_PITCH_X); // 35 bricks (35 * 0.36 = 12.60)
+    const actualPlinthW = redFullCountEven * RED_PITCH_X - RED_MORTAR; // 12.584
+    const plinthLeftEdge = -actualPlinthW * 0.5;
+
+    for (let course = 0; course < PLINTH_COURSES; course++) {
+      const y = RED_BRICK_H * 0.5 + course * RED_PITCH_Y;
+      const isOffset = (course % 2 === 1);
+      const courseStart = cursorTime;
+
+      const rowBricks = [];
+      if (!isOffset) {
+        for (let i = 0; i < redFullCountEven; i++) {
+          const x = plinthLeftEdge + RED_BRICK_W * 0.5 + i * RED_PITCH_X;
+          rowBricks.push({ isHalf: false, x });
+        }
+      } else {
+        const halfW = (RED_BRICK_W - RED_MORTAR) * 0.5;
+        rowBricks.push({ isHalf: true, x: plinthLeftEdge + halfW * 0.5 });
+        for (let i = 0; i < redFullCountEven - 1; i++) {
+          const x = plinthLeftEdge + halfW + RED_MORTAR + RED_BRICK_W * 0.5 + i * RED_PITCH_X;
+          rowBricks.push({ isHalf: false, x });
+        }
+        rowBricks.push({ isHalf: true, x: plinthLeftEdge + actualPlinthW - halfW * 0.5 });
+      }
+
+      for (const b of rowBricks) {
+        const color = redPalette[Math.floor(rand() * redPalette.length)].clone();
+        color.offsetHSL((rand() - 0.5) * 0.01, (rand() - 0.5) * 0.04, (rand() - 0.5) * 0.035);
+
+        const spec = {
+          pos: new THREE.Vector3(b.x, y, 0),
+          rotY: (rand() - 0.5) * 0.012,
+          color,
+          startTime: cursorTime,
+          duration: 0.24,
+          dropHeight: 0.55
+        };
+
+        if (b.isHalf) {
+          redHalfSpecs.push(spec);
+          assemblyQueue.push({ type: 'redHalf', idx: redHalfSpecs.length - 1, ...spec });
+        } else {
+          redFullSpecs.push(spec);
+          assemblyQueue.push({ type: 'redFull', idx: redFullSpecs.length - 1, ...spec });
+        }
+
+        cursorTime += 0.026;
+      }
+
+      // Recessed off-white mortar backing for this plinth course
+      addMortarStrip(
+        plinthLeftEdge + 0.015,
+        actualPlinthW - 0.03,
+        y + 0.005,
+        RED_PITCH_Y,
+        PLINTH_DEPTH - 0.032,
+        matPlinthMortar,
+        courseStart,
+        cursorTime
+      );
+
+      cursorTime += 0.08;
+    }
+
+    cursorTime += 0.16;
+
+    // -------------------------------------------------------------------------
+    // STAGE 2: GRAY CONCRETE WALL (12 COURSES) + SYNCED SCALLOPED PILLAR RINGS
+    // -------------------------------------------------------------------------
+    const grayBricksPerBay = 10; // 10 * 0.36 = 3.60 = CLEAR_BAY_W
+    const bayCenters = [-4.0, 0.0, 4.0];
+    let currentPillarRingRow = 0;
+
+    function queuePillarRingRow(rowIndex) {
+      const ry = PLINTH_TOP_Y + RING_H * 0.5 + rowIndex * RING_H;
+      for (let p = 0; p < PILLAR_XS.length; p++) {
+        const spec = {
+          pos: new THREE.Vector3(PILLAR_XS[p], ry, 0),
+          rotY: (rowIndex % 2) * (Math.PI / 14), // Subtle alternating chevron stagger
+          startTime: cursorTime,
+          duration: 0.26,
+          dropHeight: 0.58
+        };
+        ringSpecs.push(spec);
+        assemblyQueue.push({ type: 'ring', idx: ringSpecs.length - 1, ...spec });
+        cursorTime += 0.022;
+      }
+    }
+
+    for (let course = 0; course < GRAY_COURSES; course++) {
+      const y = PLINTH_TOP_Y + GRAY_BRICK_H * 0.5 + course * GRAY_PITCH_Y;
+      const isOffset = (course % 2 === 1);
+
+      // Lay gray bricks across all 3 bays left-to-right for this course
+      for (let bay = 0; bay < NUM_BAYS; bay++) {
+        const bayLeft = bayCenters[bay] - CLEAR_BAY_W * 0.5;
+        const bayCourseStart = cursorTime;
+        const halfW = (GRAY_BRICK_W - GRAY_MORTAR) * 0.5;
+
+        const bayBricks = [];
+        if (!isOffset) {
+          for (let i = 0; i < grayBricksPerBay; i++) {
+            const x = bayLeft + GRAY_MORTAR * 0.5 + GRAY_BRICK_W * 0.5 + i * GRAY_PITCH_X;
+            bayBricks.push({ isHalf: false, x });
+          }
+        } else {
+          bayBricks.push({ isHalf: true, x: bayLeft + GRAY_MORTAR * 0.5 + halfW * 0.5 });
+          for (let i = 0; i < grayBricksPerBay - 1; i++) {
+            const x = bayLeft + GRAY_MORTAR * 0.5 + halfW + GRAY_MORTAR + GRAY_BRICK_W * 0.5 + i * GRAY_PITCH_X;
+            bayBricks.push({ isHalf: false, x });
+          }
+          bayBricks.push({ isHalf: true, x: bayLeft + CLEAR_BAY_W - GRAY_MORTAR * 0.5 - halfW * 0.5 });
+        }
+
+        for (const b of bayBricks) {
+          const color = grayPalette[Math.floor(rand() * grayPalette.length)].clone();
+          color.offsetHSL(0, 0, (rand() - 0.5) * 0.028);
+
+          const spec = {
+            pos: new THREE.Vector3(b.x, y, 0),
+            rotY: (rand() - 0.5) * 0.008,
+            color,
+            startTime: cursorTime,
+            duration: 0.23,
+            dropHeight: 0.52
+          };
+
+          if (b.isHalf) {
+            grayHalfSpecs.push(spec);
+            assemblyQueue.push({ type: 'grayHalf', idx: grayHalfSpecs.length - 1, ...spec });
+          } else {
+            grayFullSpecs.push(spec);
+            assemblyQueue.push({ type: 'grayFull', idx: grayFullSpecs.length - 1, ...spec });
+          }
+
+          cursorTime += 0.020;
+        }
+
+        // Recessed dark-gray mortar core behind this bay's course
+        addMortarStrip(
+          bayLeft,
+          CLEAR_BAY_W,
+          y + 0.004,
+          GRAY_PITCH_Y,
+          GRAY_WALL_DEPTH - 0.032,
+          matGrayMortar,
+          bayCourseStart,
+          cursorTime
+        );
+      }
+
+      // Sync scalloped pillar rings with the rising gray brick wall height
+      const wallHeightNow = (course + 1) * GRAY_PITCH_Y;
+      while (currentPillarRingRow < PILLAR_RINGS && (currentPillarRingRow + 0.5) * RING_H <= wallHeightNow + 0.06) {
+        queuePillarRingRow(currentPillarRingRow);
+        currentPillarRingRow++;
+      }
+
+      cursorTime += 0.03;
+    }
+
+    cursorTime += 0.14;
+
+    // -------------------------------------------------------------------------
+    // STAGE 3: PRECAST PERFORATED BREEZE-BLOCK LATTICE BAND + REMAINING RINGS
+    // -------------------------------------------------------------------------
+    const latticeY = GRAY_WALL_TOP_Y + LATTICE_HEIGHT * 0.5;
+    for (let bay = 0; bay < NUM_BAYS; bay++) {
+      const bayLeft = bayCenters[bay] - CLEAR_BAY_W * 0.5;
+      for (let i = 0; i < LATTICE_BLOCKS_PER_BAY; i++) {
+        const x = bayLeft + LATTICE_BLOCK_W * 0.5 + i * LATTICE_BLOCK_W;
+        const spec = {
+          pos: new THREE.Vector3(x, latticeY, 0),
+          rotY: 0,
+          startTime: cursorTime,
+          duration: 0.34,
+          dropHeight: 0.72
+        };
+        latticeSpecs.push(spec);
+        assemblyQueue.push({ type: 'lattice', idx: latticeSpecs.length - 1, ...spec });
+        cursorTime += 0.065;
+      }
+    }
+
+    // Finish remaining top scalloped pillar rings up to the coping rail height
+    while (currentPillarRingRow < PILLAR_RINGS) {
+      queuePillarRingRow(currentPillarRingRow);
+      currentPillarRingRow++;
+    }
+
+    cursorTime += 0.14;
+
+    // -------------------------------------------------------------------------
+    // STAGE 4: HORIZONTAL TOP COPING RAIL SEGMENTS
+    // -------------------------------------------------------------------------
+    const copingY = LATTICE_TOP_Y + COPING_H * 0.5;
+    const copingSegW = CLEAR_BAY_W / COPING_SEGS_PER_BAY;
+
+    for (let bay = 0; bay < NUM_BAYS; bay++) {
+      const bayLeft = bayCenters[bay] - CLEAR_BAY_W * 0.5;
+      for (let i = 0; i < COPING_SEGS_PER_BAY; i++) {
+        const x = bayLeft + copingSegW * 0.5 + i * copingSegW;
+        const spec = {
+          pos: new THREE.Vector3(x, copingY, 0),
+          rotY: 0,
+          startTime: cursorTime,
+          duration: 0.36,
+          dropHeight: 0.70
+        };
+        copingSpecs.push(spec);
+        assemblyQueue.push({ type: 'coping', idx: copingSpecs.length - 1, ...spec });
+        cursorTime += 0.09;
+      }
+    }
+
+    cursorTime += 0.18;
+
+    // -------------------------------------------------------------------------
+    // STAGE 5: PILLAR CAPITALS (RED-BRICK COLLARS + STEPPED PYRAMIDAL CAPS)
+    // -------------------------------------------------------------------------
+    const collarY = COPING_TOP_Y + COLLAR_H * 0.5;
+    for (let p = 0; p < PILLAR_XS.length; p++) {
+      const spec = {
+        pos: new THREE.Vector3(PILLAR_XS[p], collarY, 0),
+        rotY: 0,
+        startTime: cursorTime,
+        duration: 0.38,
+        dropHeight: 0.78
+      };
+      collarSpecs.push(spec);
+      assemblyQueue.push({ type: 'collar', idx: collarSpecs.length - 1, ...spec });
+      cursorTime += 0.14;
+    }
+
+    cursorTime += 0.14;
+
+    for (let p = 0; p < PILLAR_XS.length; p++) {
+      const spec = {
+        pos: new THREE.Vector3(PILLAR_XS[p], CAP_BASE_Y, 0),
+        rotY: 0,
+        startTime: cursorTime,
+        duration: 0.44,
+        dropHeight: 0.88
+      };
+      capSpecs.push(spec);
+      assemblyQueue.push({ type: 'cap', idx: capSpecs.length - 1, ...spec });
+      cursorTime += 0.16;
+    }
+
+    const totalAssemblyDuration = cursorTime + 0.55;
+    const totalPieceCount = assemblyQueue.length;
+
+    // =========================================================================
+    // 8. CREATE HIGH-PERFORMANCE INSTANCED MESHES
+    // =========================================================================
+    function createInstancedGroup(geo, mat, specs, useInstanceColor = false) {
+      const mesh = new THREE.InstancedMesh(geo, mat, specs.length);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+      const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+      for (let i = 0; i < specs.length; i++) {
+        mesh.setMatrixAt(i, zeroMat);
+        if (useInstanceColor && specs[i].color) {
+          mesh.setColorAt(i, specs[i].color);
+        }
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+
+      wallGroup.add(mesh);
+      return mesh;
+    }
+
+    const meshes = {
+      redFull: createInstancedGroup(geoRedFull, matRedBrick, redFullSpecs, true),
+      redHalf: createInstancedGroup(geoRedHalf, matRedBrick, redHalfSpecs, true),
+      grayFull: createInstancedGroup(geoGrayFull, matGrayBrick, grayFullSpecs, true),
+      grayHalf: createInstancedGroup(geoGrayHalf, matGrayBrick, grayHalfSpecs, true),
+      ring: createInstancedGroup(geoScallopedRing, matPrecastConcrete, ringSpecs, false),
+      lattice: createInstancedGroup(geoLatticeBlock, matPrecastConcrete, latticeSpecs, false),
+      coping: createInstancedGroup(geoCopingSeg, matPrecastConcrete, copingSpecs, false),
+      collar: createInstancedGroup(geoRedCollar, matRedCollar, collarSpecs, false),
+      cap: createInstancedGroup(geoPyramidCap, matCapWhite, capSpecs, false)
+    };
+
+    // =========================================================================
+    // 9. SUBTLE DUST PUFF PARTICLE POOL ON BRICK PLACEMENT
+    // =========================================================================
+    const DUST_POOL_SIZE = 48;
+    const dustGeo = new THREE.SphereGeometry(0.055, 8, 8);
+    const dustMat = new THREE.MeshBasicMaterial({
+      color: 0xd9d5ce,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false
+    });
+    const dustMesh = new THREE.InstancedMesh(dustGeo, dustMat, DUST_POOL_SIZE);
+    dustMesh.frustumCulled = false;
+    dustMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(dustMesh);
+
+    const dustPool = [];
+    for (let i = 0; i < DUST_POOL_SIZE; i++) {
+      dustPool.push({
+        active: false,
+        age: 0,
+        life: 0.45,
+        pos: new THREE.Vector3(),
+        vel: new THREE.Vector3()
+      });
+    }
+    let dustCursor = 0;
+
+    function spawnDustPuff(originPos) {
+      for (let k = 0; k < 2; k++) {
+        const p = dustPool[dustCursor];
+        dustCursor = (dustCursor + 1) % DUST_POOL_SIZE;
+        p.active = true;
+        p.age = 0;
+        p.life = 0.34 + Math.random() * 0.22;
+        p.pos.set(
+          originPos.x + (Math.random() - 0.5) * 0.22,
+          originPos.y - 0.06,
+          originPos.z + (Math.random() > 0.5 ? 0.16 : -0.16)
+        );
+        p.vel.set(
+          (Math.random() - 0.5) * 0.32,
+          0.14 + Math.random() * 0.18,
+          (Math.random() - 0.5) * 0.38
+        );
+      }
+    }
+
+    const dummy = new THREE.Object3D();
+
+    function updateDust(dt) {
+      let dirty = false;
+      for (let i = 0; i < DUST_POOL_SIZE; i++) {
+        const p = dustPool[i];
+        if (!p.active) continue;
+        dirty = true;
+        p.age += dt;
+        if (p.age >= p.life) {
+          p.active = false;
+          dummy.scale.set(0, 0, 0);
+          dummy.updateMatrix();
+          dustMesh.setMatrixAt(i, dummy.matrix);
+          continue;
+        }
+        const t = p.age / p.life;
+        p.pos.addScaledVector(p.vel, dt);
+        p.vel.multiplyScalar(0.92);
+        const s = Math.sin(t * Math.PI) * (0.65 + t * 0.9);
+        dummy.position.copy(p.pos);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(Math.max(0.001, s));
+        dummy.updateMatrix();
+        dustMesh.setMatrixAt(i, dummy.matrix);
+      }
+      if (dirty) dustMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // Initialize dust pool hidden
+    dummy.scale.set(0, 0, 0);
+    dummy.updateMatrix();
+    for (let i = 0; i < DUST_POOL_SIZE; i++) {
+      dustMesh.setMatrixAt(i, dummy.matrix);
+    }
+    dustMesh.instanceMatrix.needsUpdate = true;
+
+    // =========================================================================
+    // 10. PLAYBACK STATE & UI CONTROLS
+    // =========================================================================
+    const animState = {
+      playing: true,
+      elapsed: 0,
+      speed: 1,
+      completed: false
+    };
+
+    const speeds = [1, 2, 4];
+    let speedIndex = 0;
+
+    const btnPlayPause = document.getElementById('btn-play-pause');
+    const iconPlay = document.getElementById('icon-play');
+    const iconPause = document.getElementById('icon-pause');
+    const labelPlayPause = document.getElementById('label-play-pause');
+    const btnReplay = document.getElementById('btn-replay');
+    const btnSpeed = document.getElementById('btn-speed');
+    const btnComplete = document.getElementById('btn-complete');
+    const brickCounterEl = document.getElementById('brick-counter');
+
+    function syncPlayPauseUI() {
+      if (animState.playing && !animState.completed) {
+        iconPause.classList.remove('hidden');
+        iconPlay.classList.add('hidden');
+        labelPlayPause.textContent = 'Pause';
+      } else {
+        iconPause.classList.add('hidden');
+        iconPlay.classList.remove('hidden');
+        labelPlayPause.textContent = animState.completed ? 'Play' : 'Play';
+      }
+    }
+
+    function resetAssembly(autoPlay = true) {
+      animState.elapsed = 0;
+      animState.completed = false;
+      animState.playing = autoPlay;
+
+      for (const item of assemblyQueue) {
+        item.landed = false;
+      }
+
+      // Clear dust pool
+      dummy.scale.set(0, 0, 0);
+      dummy.updateMatrix();
+      for (let i = 0; i < DUST_POOL_SIZE; i++) {
+        dustPool[i].active = false;
+        dustMesh.setMatrixAt(i, dummy.matrix);
+      }
+      dustMesh.instanceMatrix.needsUpdate = true;
+
+      syncPlayPauseUI();
+      evaluateAssembly(0, false);
+    }
+
+    function completeAssemblyNow() {
+      animState.elapsed = totalAssemblyDuration;
+      animState.completed = true;
+      animState.playing = false;
+      for (const item of assemblyQueue) {
+        item.landed = true;
+      }
+      syncPlayPauseUI();
+      evaluateAssembly(totalAssemblyDuration, false);
+    }
+
+    btnPlayPause.addEventListener('click', () => {
+      if (animState.completed) {
+        resetAssembly(true);
+        return;
+      }
+      animState.playing = !animState.playing;
+      syncPlayPauseUI();
+    });
+
+    btnReplay.addEventListener('click', () => {
+      resetAssembly(true);
+    });
+
+    btnSpeed.addEventListener('click', () => {
+      speedIndex = (speedIndex + 1) % speeds.length;
+      animState.speed = speeds[speedIndex];
+      btnSpeed.textContent = `${animState.speed}x`;
+    });
+
+    btnComplete.addEventListener('click', () => {
+      completeAssemblyNow();
+    });
+
+    // =========================================================================
+    // 11. SMOOTH EASING & FRAME EVALUATION
+    // =========================================================================
+    function easeOutCubic(t) {
+      return 1 - Math.pow(1 - t, 3);
+    }
+
+    let lastDisplayedCount = -1;
+
+    function evaluateAssembly(time, allowDust = true) {
+      let placedCount = 0;
+      const dirtyMeshes = new Set();
+
+      for (let i = 0; i < assemblyQueue.length; i++) {
+        const item = assemblyQueue[i];
+        const targetMesh = meshes[item.type];
+
+        if (time < item.startTime) {
+          dummy.position.set(0, -100, 0);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(0, 0, 0);
+          dummy.updateMatrix();
+          targetMesh.setMatrixAt(item.idx, dummy.matrix);
+          dirtyMeshes.add(targetMesh);
+          continue;
+        }
+
+        const rawT = Math.min(1, (time - item.startTime) / item.duration);
+        const eased = easeOutCubic(rawT);
+
+        // Subtle drop-in from above with crisp settle & scale-in (0.92 -> 1.0)
+        const yOffset = (1 - eased) * item.dropHeight;
+        const scale = 0.92 + 0.08 * eased;
+
+        dummy.position.set(item.pos.x, item.pos.y + yOffset, item.pos.z);
+        dummy.rotation.set(0, item.rotY, 0);
+        dummy.scale.setScalar(scale);
+        dummy.updateMatrix();
+        targetMesh.setMatrixAt(item.idx, dummy.matrix);
+        dirtyMeshes.add(targetMesh);
+
+        if (rawT >= 1) {
+          placedCount++;
+          if (!item.landed) {
+            item.landed = true;
+            if (allowDust) {
+              spawnDustPuff(item.pos);
+            }
+          }
+        }
+      }
+
+      for (const m of dirtyMeshes) {
+        m.instanceMatrix.needsUpdate = true;
+      }
+
+      // Reveal recessed mortar beds smoothly behind laid bricks
+      for (let i = 0; i < mortarStrips.length; i++) {
+        const strip = mortarStrips[i];
+        if (time <= strip.startTime + 0.05) {
+          strip.mesh.visible = false;
+        } else {
+          strip.mesh.visible = true;
+          const progress = Math.min(1, (time - strip.startTime) / Math.max(0.05, strip.endTime - strip.startTime));
+          strip.mesh.scale.x = Math.max(0.001, progress);
+        }
+      }
+
+      if (placedCount !== lastDisplayedCount) {
+        lastDisplayedCount = placedCount;
+        brickCounterEl.textContent = `${placedCount} / ${totalPieceCount}`;
+      }
+    }
+
+    // =========================================================================
+    // 12. RESIZE HANDLING & 60FPS RENDER LOOP
+    // =========================================================================
+    window.addEventListener('resize', () => {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (animState.playing && !animState.completed) {
+        animState.elapsed += dt * animState.speed;
+        if (animState.elapsed >= totalAssemblyDuration) {
+          animState.elapsed = totalAssemblyDuration;
+          animState.completed = true;
+          animState.playing = false;
+          syncPlayPauseUI();
+        }
+        evaluateAssembly(animState.elapsed, true);
+      }
+
+      updateDust(dt);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // Start cleanly after window load
+    window.onload = function () {
+      try {
+        resetAssembly(true);
+        animate();
+      } catch (err) {
+        console.error('3D Wall initialization error:', err);
+      }
+    };
+  </script>
+</body>
+</html>

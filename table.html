@@ -1,0 +1,1680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Baroque White & Gold Pedestal Table — 3D Studio</title>
+    <!-- Tailwind CSS for minimalist responsive UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Inter & Cormorant Garamond fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #141416;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            user-select: none;
+            touch-action: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .font-serif-display {
+            font-family: 'Cormorant Garamond', Georgia, serif;
+        }
+        .glass-panel {
+            background: rgba(20, 20, 23, 0.62);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+        }
+        .toggle-btn {
+            transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .toggle-btn:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(226, 198, 134, 0.35);
+        }
+        .toggle-btn.active {
+            background: rgba(212, 175, 95, 0.16);
+            border-color: rgba(212, 175, 95, 0.55);
+            color: #f4e6c4;
+        }
+        @keyframes fadeOut {
+            from { opacity: 1; }
+            to { opacity: 0; pointer-events: none; }
+        }
+        .loader-hidden {
+            animation: fadeOut 0.7s ease forwards;
+        }
+    </style>
+</head>
+<body class="text-zinc-200">
+
+    <!-- 3D Viewport Container -->
+    <div id="canvas-container" aria-label="Interactive 3D Baroque Pedestal Table"></div>
+
+    <!-- Subtle Initial Loading Overlay -->
+    <div id="loader" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#141416]">
+        <div class="w-10 h-10 rounded-full border border-amber-200/20 border-t-amber-200/80 animate-spin mb-4"></div>
+        <p class="font-serif-display text-lg tracking-[0.2em] text-zinc-300 uppercase">Crafting Studio Scene</p>
+    </div>
+
+    <!-- Minimalist Top-Left Title Badge -->
+    <header class="fixed top-4 left-4 sm:top-6 sm:left-6 z-20 pointer-events-none">
+        <div class="glass-panel rounded-2xl px-4 py-2.5 sm:px-5 sm:py-3">
+            <h1 class="font-serif-display text-lg sm:text-xl font-medium tracking-wide text-stone-100 leading-tight">
+                Baroque Pedestal Table
+            </h1>
+            <p class="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] text-amber-200/70 mt-0.5">
+                Ivory Lacquer &amp; Antique Gold
+            </p>
+        </div>
+    </header>
+
+    <!-- Minimalist Floating Controls Panel (Bottom-Right) -->
+    <aside class="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-20 flex flex-col items-end gap-2.5 max-w-[calc(100vw-2rem)]">
+        <div class="glass-panel rounded-2xl p-2 sm:p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2">
+            <!-- Auto-Rotate Toggle -->
+            <button id="btn-rotate" type="button" class="toggle-btn active rounded-xl px-3 py-2 sm:px-3.5 sm:py-2 text-xs font-normal tracking-wide border border-white/10 text-zinc-300 flex items-center gap-2 cursor-pointer" title="Toggle Auto-Rotate">
+                <svg class="w-3.5 h-3.5 opacity-85" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
+                    <path d="M21 3v5h-5"/>
+                </svg>
+                <span>Auto-Rotate</span>
+            </button>
+
+            <!-- Lighting Mode Toggle (Studio vs Candlelight) -->
+            <button id="btn-lighting" type="button" class="toggle-btn rounded-xl px-3 py-2 sm:px-3.5 sm:py-2 text-xs font-normal tracking-wide border border-white/10 text-zinc-300 flex items-center gap-2 cursor-pointer" title="Switch Studio / Romantic Candlelight">
+                <svg id="icon-lighting" class="w-3.5 h-3.5 opacity-85" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2c.5 3 3 4.5 3 7.5a3 3 0 1 1-6 0C9 6.5 11.5 5 12 2z"/>
+                    <path d="M9 15h6v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6z"/>
+                </svg>
+                <span id="label-lighting">Candlelight</span>
+            </button>
+
+            <!-- Decorations Toggle (On / Off) -->
+            <button id="btn-decor" type="button" class="toggle-btn active rounded-xl px-3 py-2 sm:px-3.5 sm:py-2 text-xs font-normal tracking-wide border border-white/10 text-zinc-300 flex items-center gap-2 cursor-pointer" title="Toggle Tabletop Decorations">
+                <svg class="w-3.5 h-3.5 opacity-85" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/>
+                    <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"/>
+                </svg>
+                <span id="label-decor">Decorations</span>
+            </button>
+
+            <!-- Subtle Reset Camera Button -->
+            <button id="btn-reset" type="button" class="toggle-btn rounded-xl p-2 text-xs border border-white/10 text-zinc-400 hover:text-zinc-100 flex items-center justify-center cursor-pointer" title="Reset Camera View" aria-label="Reset Camera View">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3"/>
+                    <path d="M3 12h3m12 0h3M12 3v3m0 12v3"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Quiet Interaction Hint -->
+        <div class="hidden sm:flex items-center gap-3 px-2 text-[11px] text-zinc-500 tracking-wide pointer-events-none">
+            <span>Drag to orbit</span>
+            <span class="opacity-40">&bull;</span>
+            <span>Scroll to zoom</span>
+            <span class="opacity-40">&bull;</span>
+            <span>Right-drag to pan</span>
+        </div>
+    </aside>
+
+    <script>
+        /**
+         * ============================================================================
+         * BAROQUE WHITE & GOLD PEDESTAL TABLE — INTERACTIVE 3D STUDIO
+         * Self-contained Three.js procedural geometry, PBR materials, procedural
+         * textures, flickering candlelight, and smooth damped OrbitControls.
+         * ============================================================================
+         */
+
+        // Global state for scene, controls, lighting modes, and animation
+        let scene, camera, renderer, controls;
+        let tableGroup, decorationsGroup;
+        let studioLights = {};
+        let candleFlames = [];
+        let candlePointLights = [];
+        let clock;
+
+        const appState = {
+            autoRotate: true,
+            candlelightMode: false, // false = Studio Mode, true = Romantic Candlelight Mode
+            decorationsVisible: true,
+            lightingBlend: 0,       // 0 = Studio, 1 = Candlelight (smoothly interpolated)
+            decorScale: 1           // Smooth fade/scale transition for decorations
+        };
+
+        /**
+         * ============================================================================
+         * 1. SMOOTH DAMPED ORBIT CONTROLS (Mouse + Touch Orbit, Zoom, Pan)
+         * Built directly to guarantee zero external script dependency failures.
+         * ============================================================================
+         */
+        class SmoothOrbitControls {
+            constructor(camera, domElement) {
+                this.camera = camera;
+                this.domElement = domElement;
+
+                this.target = new THREE.Vector3(0, 0.72, 0);
+                this.defaultTarget = this.target.clone();
+
+                // Spherical coordinates (radius, polar phi, azimuth theta)
+                this.spherical = new THREE.Spherical(4.35, 1.24, 0.55);
+                this.targetSpherical = this.spherical.clone();
+                this.defaultSpherical = this.spherical.clone();
+                this.targetLookAt = this.target.clone();
+
+                // Limits
+                this.minDistance = 1.6;
+                this.maxDistance = 8.5;
+                this.minPolarAngle = 0.18;
+                this.maxPolarAngle = Math.PI / 2 - 0.04;
+
+                // Damping & Auto-rotate
+                this.dampingFactor = 0.075;
+                this.autoRotate = true;
+                this.autoRotateSpeed = 0.22;
+
+                // Interaction state
+                this.isDragging = false;
+                this.isPanning = false;
+                this.prevPointer = { x: 0, y: 0 };
+                this.pinchStartDist = 0;
+                this.touchMode = 'none';
+
+                this._bindEvents();
+                this.update(0.016);
+            }
+
+            reset() {
+                this.targetSpherical.copy(this.defaultSpherical);
+                this.targetLookAt.copy(this.defaultTarget);
+            }
+
+            _bindEvents() {
+                const el = this.domElement;
+
+                el.addEventListener('contextmenu', (e) => e.preventDefault());
+
+                // Mouse Down
+                el.addEventListener('mousedown', (e) => {
+                    if (e.button === 0 && !e.shiftKey) {
+                        this.isDragging = true;
+                        this.isPanning = false;
+                    } else if (e.button === 2 || e.button === 1 || (e.button === 0 && e.shiftKey)) {
+                        this.isPanning = true;
+                        this.isDragging = false;
+                    }
+                    this.prevPointer.x = e.clientX;
+                    this.prevPointer.y = e.clientY;
+                });
+
+                // Mouse Move
+                window.addEventListener('mousemove', (e) => {
+                    if (!this.isDragging && !this.isPanning) return;
+                    const dx = e.clientX - this.prevPointer.x;
+                    const dy = e.clientY - this.prevPointer.y;
+                    this.prevPointer.x = e.clientX;
+                    this.prevPointer.y = e.clientY;
+
+                    if (this.isDragging) {
+                        this._orbit(dx, dy);
+                    } else if (this.isPanning) {
+                        this._pan(dx, dy);
+                    }
+                });
+
+                window.addEventListener('mouseup', () => {
+                    this.isDragging = false;
+                    this.isPanning = false;
+                });
+
+                // Wheel Zoom
+                el.addEventListener('wheel', (e) => {
+                    e.preventDefault();
+                    const zoomFactor = 1 + Math.sign(e.deltaY) * 0.085;
+                    this.targetSpherical.radius = THREE.MathUtils.clamp(
+                        this.targetSpherical.radius * zoomFactor,
+                        this.minDistance,
+                        this.maxDistance
+                    );
+                }, { passive: false });
+
+                // Touch Events (1-finger orbit, 2-finger pinch zoom & pan)
+                el.addEventListener('touchstart', (e) => {
+                    if (e.touches.length === 1) {
+                        this.touchMode = 'orbit';
+                        this.prevPointer.x = e.touches[0].clientX;
+                        this.prevPointer.y = e.touches[0].clientY;
+                    } else if (e.touches.length === 2) {
+                        this.touchMode = 'pinch';
+                        const dx = e.touches[0].clientX - e.touches[1].clientX;
+                        const dy = e.touches[0].clientY - e.touches[1].clientY;
+                        this.pinchStartDist = Math.hypot(dx, dy);
+                        this.prevPointer.x = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+                        this.prevPointer.y = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+                    }
+                }, { passive: true });
+
+                el.addEventListener('touchmove', (e) => {
+                    if (this.touchMode === 'orbit' && e.touches.length === 1) {
+                        const dx = e.touches[0].clientX - this.prevPointer.x;
+                        const dy = e.touches[0].clientY - this.prevPointer.y;
+                        this.prevPointer.x = e.touches[0].clientX;
+                        this.prevPointer.y = e.touches[0].clientY;
+                        this._orbit(dx * 1.15, dy * 1.15);
+                    } else if (this.touchMode === 'pinch' && e.touches.length === 2) {
+                        const dx = e.touches[0].clientX - e.touches[1].clientX;
+                        const dy = e.touches[0].clientY - e.touches[1].clientY;
+                        const dist = Math.hypot(dx, dy);
+                        if (this.pinchStartDist > 0) {
+                            const scale = this.pinchStartDist / dist;
+                            this.targetSpherical.radius = THREE.MathUtils.clamp(
+                                this.targetSpherical.radius * scale,
+                                this.minDistance,
+                                this.maxDistance
+                            );
+                        }
+                        this.pinchStartDist = dist;
+
+                        const cx = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+                        const cy = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+                        this._pan(cx - this.prevPointer.x, cy - this.prevPointer.y);
+                        this.prevPointer.x = cx;
+                        this.prevPointer.y = cy;
+                    }
+                }, { passive: true });
+
+                el.addEventListener('touchend', () => {
+                    this.touchMode = 'none';
+                });
+            }
+
+            _orbit(dx, dy) {
+                const rotSpeed = 0.0055;
+                this.targetSpherical.theta -= dx * rotSpeed;
+                this.targetSpherical.phi = THREE.MathUtils.clamp(
+                    this.targetSpherical.phi - dy * rotSpeed,
+                    this.minPolarAngle,
+                    this.maxPolarAngle
+                );
+            }
+
+            _pan(dx, dy) {
+                const panSpeed = 0.0014 * this.spherical.radius;
+                const right = new THREE.Vector3();
+                const up = new THREE.Vector3();
+                this.camera.matrix.extractBasis(right, up, new THREE.Vector3());
+
+                this.targetLookAt.addScaledVector(right, -dx * panSpeed);
+                this.targetLookAt.addScaledVector(up, dy * panSpeed);
+
+                // Keep pan within reasonable studio bounds
+                this.targetLookAt.x = THREE.MathUtils.clamp(this.targetLookAt.x, -1.6, 1.6);
+                this.targetLookAt.y = THREE.MathUtils.clamp(this.targetLookAt.y, 0.2, 1.9);
+                this.targetLookAt.z = THREE.MathUtils.clamp(this.targetLookAt.z, -1.6, 1.6);
+            }
+
+            update(dt) {
+                if (this.autoRotate && !this.isDragging && !this.isPanning && this.touchMode === 'none') {
+                    this.targetSpherical.theta += this.autoRotateSpeed * dt;
+                }
+
+                // Smooth exponential damping
+                const damp = 1 - Math.exp(-9.5 * dt);
+                this.spherical.radius += (this.targetSpherical.radius - this.spherical.radius) * damp;
+                this.spherical.phi += (this.targetSpherical.phi - this.spherical.phi) * damp;
+                this.spherical.theta += (this.targetSpherical.theta - this.spherical.theta) * damp;
+                this.target.lerp(this.targetLookAt, damp);
+
+                const offset = new THREE.Vector3().setFromSpherical(this.spherical);
+                this.camera.position.copy(this.target).add(offset);
+                this.camera.lookAt(this.target);
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 2. PROCEDURAL TEXTURES & STUDIO ENVIRONMENT MAP
+         * Generates high-res canvas textures (lace doily, brushed gold, ribbed glass,
+         * candle glow sprite, and PMREM studio reflection environment).
+         * ============================================================================
+         */
+        function createStudioEnvironmentMap(renderer) {
+            const pmremGenerator = new THREE.PMREMGenerator(renderer);
+            pmremGenerator.compileEquirectangularShader();
+
+            const envScene = new THREE.Scene();
+            envScene.background = new THREE.Color(0x161619);
+
+            // Overhead softbox panel for glossy white lacquer reflections
+            const topPanel = new THREE.Mesh(
+                new THREE.PlaneGeometry(14, 14),
+                new THREE.MeshBasicMaterial({ color: 0xfffaf2, side: THREE.DoubleSide })
+            );
+            topPanel.position.set(0, 8, 0);
+            topPanel.rotation.x = Math.PI / 2;
+            envScene.add(topPanel);
+
+            // Warm key softbox strip
+            const keyStrip = new THREE.Mesh(
+                new THREE.PlaneGeometry(6, 9),
+                new THREE.MeshBasicMaterial({ color: 0xffeedd, side: THREE.DoubleSide })
+            );
+            keyStrip.position.set(7, 4, 5);
+            keyStrip.lookAt(0, 1, 0);
+            envScene.add(keyStrip);
+
+            // Subtle cool-silver rim softbox
+            const rimStrip = new THREE.Mesh(
+                new THREE.PlaneGeometry(5, 8),
+                new THREE.MeshBasicMaterial({ color: 0xdbe6f5, side: THREE.DoubleSide })
+            );
+            rimStrip.position.set(-7, 4.5, -5);
+            rimStrip.lookAt(0, 1, 0);
+            envScene.add(rimStrip);
+
+            // Warm subtle bounce ring near horizon
+            const warmAccent = new THREE.Mesh(
+                new THREE.PlaneGeometry(8, 3),
+                new THREE.MeshBasicMaterial({ color: 0x8f6b3e, side: THREE.DoubleSide })
+            );
+            warmAccent.position.set(0, 1.5, -8);
+            warmAccent.lookAt(0, 1, 0);
+            envScene.add(warmAccent);
+
+            const envRT = pmremGenerator.fromScene(envScene, 0.045);
+            pmremGenerator.dispose();
+            return envRT.texture;
+        }
+
+        function createLaceDoilyTexture() {
+            const size = 1024;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            const cx = size / 2;
+            const cy = size / 2;
+
+            ctx.clearRect(0, 0, size, size);
+
+            // Subtle sheer ivory center mesh
+            const grad = ctx.createRadialGradient(cx, cy, 40, cx, cy, size * 0.45);
+            grad.addColorStop(0, 'rgba(246, 239, 224, 0.85)');
+            grad.addColorStop(0.55, 'rgba(242, 233, 214, 0.55)');
+            grad.addColorStop(0.88, 'rgba(238, 227, 206, 0.25)');
+            grad.addColorStop(1, 'rgba(238, 227, 206, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, size * 0.44, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(248, 242, 228, 0.92)';
+            ctx.fillStyle = 'rgba(248, 242, 228, 0.88)';
+
+            // Concentric crochet rings
+            const ringRadii = [95, 165, 235, 310, 385, 430];
+            ringRadii.forEach((r, idx) => {
+                ctx.lineWidth = idx % 2 === 0 ? 5 : 3;
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                ctx.stroke();
+            });
+
+            // Radial lace spokes & diamond lattice
+            const spokes = 36;
+            for (let i = 0; i < spokes; i++) {
+                const a = (i / spokes) * Math.PI * 2;
+                const aNext = ((i + 1) / spokes) * Math.PI * 2;
+                const aMid = (a + aNext) * 0.5;
+
+                // Fine radial threads
+                ctx.lineWidth = 2.2;
+                ctx.beginPath();
+                ctx.moveTo(cx + Math.cos(a) * 60, cy + Math.sin(a) * 60);
+                ctx.lineTo(cx + Math.cos(a) * 432, cy + Math.sin(a) * 432);
+                ctx.stroke();
+
+                // Inner petal arches
+                ctx.lineWidth = 3.2;
+                ctx.beginPath();
+                ctx.moveTo(cx + Math.cos(a) * 165, cy + Math.sin(a) * 165);
+                ctx.quadraticCurveTo(
+                    cx + Math.cos(aMid) * 245,
+                    cy + Math.sin(aMid) * 245,
+                    cx + Math.cos(aNext) * 165,
+                    cy + Math.sin(aNext) * 165
+                );
+                ctx.stroke();
+
+                // Mid floral eyelet dots
+                ctx.beginPath();
+                ctx.arc(cx + Math.cos(aMid) * 272, cy + Math.sin(aMid) * 272, 11, 0, Math.PI * 2);
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+                // Outer delicate diamond criss-cross
+                ctx.lineWidth = 2.4;
+                ctx.beginPath();
+                ctx.moveTo(cx + Math.cos(a) * 310, cy + Math.sin(a) * 310);
+                ctx.lineTo(cx + Math.cos(aMid) * 385, cy + Math.sin(aMid) * 385);
+                ctx.lineTo(cx + Math.cos(aNext) * 310, cy + Math.sin(aNext) * 310);
+                ctx.stroke();
+            }
+
+            // Outer scalloped baroque lace border
+            const scallops = 24;
+            for (let i = 0; i < scallops; i++) {
+                const a = (i / scallops) * Math.PI * 2;
+                const aNext = ((i + 1) / scallops) * Math.PI * 2;
+                const aMid = (a + aNext) * 0.5;
+
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(cx + Math.cos(a) * 425, cy + Math.sin(a) * 425);
+                ctx.quadraticCurveTo(
+                    cx + Math.cos(aMid) * 505,
+                    cy + Math.sin(aMid) * 505,
+                    cx + Math.cos(aNext) * 425,
+                    cy + Math.sin(aNext) * 425
+                );
+                ctx.stroke();
+
+                // Picot pearls along scallop edge
+                for (let p = 0.25; p <= 0.75; p += 0.25) {
+                    const ap = a + (aNext - a) * p;
+                    const rp = p === 0.5 ? 470 : 454;
+                    ctx.beginPath();
+                    ctx.arc(cx + Math.cos(ap) * rp, cy + Math.sin(ap) * rp, 4.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // Punch crisp crochet eyelet holes using destination-out
+            ctx.globalCompositeOperation = 'destination-out';
+            for (let i = 0; i < 18; i++) {
+                const a = (i / 18) * Math.PI * 2;
+                ctx.beginPath();
+                ctx.arc(cx + Math.cos(a) * 130, cy + Math.sin(a) * 130, 12, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.encoding = THREE.sRGBEncoding;
+            tex.anisotropy = 4;
+            return tex;
+        }
+
+        function createBrushedGoldBumpTexture() {
+            const size = 256;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#808080';
+            ctx.fillRect(0, 0, size, size);
+
+            for (let i = 0; i < 900; i++) {
+                const y = Math.random() * size;
+                const shade = 105 + Math.floor(Math.random() * 50);
+                ctx.strokeStyle = `rgb(${shade},${shade},${shade})`;
+                ctx.lineWidth = 0.7 + Math.random() * 1.2;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(size, y + (Math.random() - 0.5) * 3);
+                ctx.stroke();
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createRibbedGlassBumpTexture() {
+            const w = 256, h = 64;
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            const ribs = 24;
+            for (let x = 0; x < w; x++) {
+                const v = Math.sin((x / w) * ribs * Math.PI * 2) * 0.5 + 0.5;
+                const c = Math.floor(60 + v * 195);
+                ctx.fillStyle = `rgb(${c},${c},${c})`;
+                ctx.fillRect(x, 0, 1, h);
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createFlameGlowTexture() {
+            const size = 128;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(size/2, size/2, 2, size/2, size/2, size/2);
+            grad.addColorStop(0, 'rgba(255, 245, 200, 1)');
+            grad.addColorStop(0.25, 'rgba(255, 185, 80, 0.72)');
+            grad.addColorStop(0.6, 'rgba(255, 115, 30, 0.22)');
+            grad.addColorStop(1, 'rgba(255, 90, 10, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, size, size);
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+
+        /**
+         * ============================================================================
+         * 3. SHARED PBR MATERIALS
+         * ============================================================================
+         */
+        function createMaterials() {
+            const goldBump = createBrushedGoldBumpTexture();
+            const glassRibBump = createRibbedGlassBumpTexture();
+
+            return {
+                // Glossy off-white/ivory lacquered wood
+                ivoryLacquer: new THREE.MeshPhysicalMaterial({
+                    color: 0xf4f0e8,
+                    roughness: 0.16,
+                    metalness: 0.02,
+                    clearcoat: 0.85,
+                    clearcoatRoughness: 0.12,
+                    reflectivity: 0.85
+                }),
+                // Slightly softer satin-gloss ivory for deep carvings (adds crisp contrast)
+                ivoryCarving: new THREE.MeshPhysicalMaterial({
+                    color: 0xf1ece2,
+                    roughness: 0.24,
+                    metalness: 0.02,
+                    clearcoat: 0.55,
+                    clearcoatRoughness: 0.2
+                }),
+                // Brushed antique gold leaf for carving recesses & trim
+                antiqueGold: new THREE.MeshStandardMaterial({
+                    color: 0xc89d4c,
+                    roughness: 0.30,
+                    metalness: 0.88,
+                    bumpMap: goldBump,
+                    bumpScale: 0.008
+                }),
+                // Aged antique bronze-gold for the pedestal urn vase
+                urnGold: new THREE.MeshStandardMaterial({
+                    color: 0xa68342,
+                    roughness: 0.34,
+                    metalness: 0.84,
+                    bumpMap: goldBump,
+                    bumpScale: 0.012
+                }),
+                // Clear ribbed glass for candle votives
+                ribbedGlass: new THREE.MeshPhysicalMaterial({
+                    color: 0xffffff,
+                    roughness: 0.08,
+                    metalness: 0.05,
+                    transparent: true,
+                    opacity: 0.38,
+                    clearcoat: 1.0,
+                    clearcoatRoughness: 0.06,
+                    bumpMap: glassRibBump,
+                    bumpScale: 0.014,
+                    side: THREE.DoubleSide,
+                    depthWrite: false
+                }),
+                // Warm antique mercury glass for small low votives
+                amberGlass: new THREE.MeshPhysicalMaterial({
+                    color: 0xe6c382,
+                    roughness: 0.14,
+                    metalness: 0.25,
+                    transparent: true,
+                    opacity: 0.52,
+                    clearcoat: 0.9,
+                    bumpMap: glassRibBump,
+                    bumpScale: 0.01,
+                    side: THREE.DoubleSide,
+                    depthWrite: false
+                }),
+                // Cream candle wax
+                wax: new THREE.MeshStandardMaterial({
+                    color: 0xfbf3e0,
+                    roughness: 0.65,
+                    metalness: 0.0,
+                    emissive: 0xffa84c,
+                    emissiveIntensity: 0.16
+                })
+            };
+        }
+
+        /**
+         * ============================================================================
+         * 4. BUILD THE ORNATE BAROQUE WHITE & GOLD PEDESTAL TABLE
+         * ============================================================================
+         */
+        function buildBaroqueTable(mats) {
+            const group = new THREE.Group();
+
+            // Key table proportions matching the classic round baroque pedestal table
+            const topY = 1.24;          // Height of tabletop surface
+            const topRadius = 1.48;     // Tabletop radius (2.96 diameter)
+            const apronRadius = 1.32;   // Radius where carved apron sits
+
+            // ------------------------------------------------------------------------
+            // A. GLOSSY ROUND TABLETOP WITH MULTI-TIERED BEVELED MOLDED EDGE
+            // ------------------------------------------------------------------------
+            const topProfile = [
+                new THREE.Vector2(0.0, topY),
+                new THREE.Vector2(topRadius - 0.08, topY),
+                new THREE.Vector2(topRadius - 0.04, topY - 0.006),
+                new THREE.Vector2(topRadius - 0.015, topY - 0.022),
+                new THREE.Vector2(topRadius, topY - 0.045),          // Outer bullnose peak
+                new THREE.Vector2(topRadius - 0.008, topY - 0.072),
+                new THREE.Vector2(topRadius - 0.035, topY - 0.095),  // First cove step
+                new THREE.Vector2(topRadius - 0.055, topY - 0.112),
+                new THREE.Vector2(topRadius - 0.048, topY - 0.130),  // Lower bead molding
+                new THREE.Vector2(topRadius - 0.085, topY - 0.148),
+                new THREE.Vector2(apronRadius, topY - 0.155),
+                new THREE.Vector2(apronRadius - 0.02, topY - 0.255), // Inner structural apron drum
+                new THREE.Vector2(0.45, topY - 0.255),
+                new THREE.Vector2(0.0, topY - 0.255)
+            ];
+
+            const topGeo = new THREE.LatheGeometry(topProfile, 96);
+            const topMesh = new THREE.Mesh(topGeo, mats.ivoryLacquer);
+            topMesh.castShadow = true;
+            topMesh.receiveShadow = true;
+            group.add(topMesh);
+
+            // Subtle gold recessed pinstripe tucked under the top edge molding
+            const topGoldRing = new THREE.Mesh(
+                new THREE.TorusGeometry(topRadius - 0.055, 0.006, 12, 96),
+                mats.antiqueGold
+            );
+            topGoldRing.rotation.x = Math.PI / 2;
+            topGoldRing.position.y = topY - 0.112;
+            group.add(topGoldRing);
+
+            // ------------------------------------------------------------------------
+            // B. INTRICATE BAROQUE CARVED APRON (Scrollwork, Medallions & Gold Leaf)
+            // ------------------------------------------------------------------------
+            const apronGroup = new THREE.Group();
+            const medallionCount = 8; // 8 rich symmetrical baroque cartouches around the rim
+
+            // Shared geometries for apron relief details
+            const cabochonGeo = new THREE.SphereGeometry(0.058, 20, 16);
+            const goldCollarGeo = new THREE.TorusGeometry(0.068, 0.011, 12, 24);
+            const whiteCollarGeo = new THREE.TorusGeometry(0.082, 0.016, 12, 24);
+            const petalGeo = new THREE.SphereGeometry(0.032, 12, 10);
+            const beadGeo = new THREE.SphereGeometry(0.014, 10, 8);
+
+            // Helper to build a curved baroque S-scroll along the cylindrical apron
+            function createApronScroll(side, isGold) {
+                const pts = [];
+                const r = apronRadius + (isGold ? 0.006 : 0.024);
+                const yBase = topY - 0.22;
+                const samples = [
+                    [0.06,  0.03],
+                    [0.12,  0.065],
+                    [0.19,  0.035],
+                    [0.24, -0.025],
+                    [0.30, -0.055],
+                    [0.35, -0.02],
+                    [0.34,  0.025],
+                    [0.31,  0.015]
+                ];
+                samples.forEach(([ang, dy]) => {
+                    const a = ang * side;
+                    pts.push(new THREE.Vector3(
+                        Math.sin(a) * r,
+                        yBase + dy + (isGold ? -0.012 : 0),
+                        Math.cos(a) * r
+                    ));
+                });
+                const curve = new THREE.CatmullRomCurve3(pts);
+                const radius = isGold ? 0.015 : 0.022;
+                const tubeGeo = new THREE.TubeGeometry(curve, 26, radius, 10, false);
+                const mesh = new THREE.Mesh(tubeGeo, isGold ? mats.antiqueGold : mats.ivoryCarving);
+                mesh.castShadow = true;
+                return mesh;
+            }
+
+            // Secondary lower volute flourish
+            function createLowerVolute(side, isGold) {
+                const pts = [];
+                const r = apronRadius + (isGold ? 0.004 : 0.020);
+                const yBase = topY - 0.255;
+                const samples = [
+                    [0.04, -0.035],
+                    [0.10, -0.055],
+                    [0.17, -0.035],
+                    [0.21, -0.005],
+                    [0.18,  0.012]
+                ];
+                samples.forEach(([ang, dy]) => {
+                    const a = ang * side;
+                    pts.push(new THREE.Vector3(
+                        Math.sin(a) * r,
+                        yBase + dy + (isGold ? -0.009 : 0),
+                        Math.cos(a) * r
+                    ));
+                });
+                const curve = new THREE.CatmullRomCurve3(pts);
+                const tubeGeo = new THREE.TubeGeometry(curve, 18, isGold ? 0.012 : 0.018, 8, false);
+                return new THREE.Mesh(tubeGeo, isGold ? mats.antiqueGold : mats.ivoryCarving);
+            }
+
+            // Build one medallion template and clone around the 8 positions
+            const moduleTemplate = new THREE.Group();
+
+            // Central sculpted medallion cabochon
+            const cabochon = new THREE.Mesh(cabochonGeo, mats.ivoryLacquer);
+            cabochon.scale.set(1.0, 1.15, 0.55);
+            cabochon.position.set(0, topY - 0.245, apronRadius + 0.026);
+            moduleTemplate.add(cabochon);
+
+            // Gold recessed ring around cabochon
+            const gCollar = new THREE.Mesh(goldCollarGeo, mats.antiqueGold);
+            gCollar.scale.set(1.0, 1.15, 0.8);
+            gCollar.position.set(0, topY - 0.245, apronRadius + 0.015);
+            moduleTemplate.add(gCollar);
+
+            // Outer carved white wreath ring
+            const wCollar = new THREE.Mesh(whiteCollarGeo, mats.ivoryCarving);
+            wCollar.scale.set(1.05, 1.18, 0.75);
+            wCollar.position.set(0, topY - 0.245, apronRadius + 0.020);
+            moduleTemplate.add(wCollar);
+
+            // Crown shell / palmette crest above & drop finial below medallion
+            for (let p = -2; p <= 2; p++) {
+                const fanAngle = p * 0.28;
+                const petal = new THREE.Mesh(petalGeo, mats.ivoryCarving);
+                petal.scale.set(0.55, 1.45, 0.45);
+                petal.position.set(
+                    Math.sin(fanAngle) * 0.075,
+                    topY - 0.168 - Math.abs(p) * 0.012,
+                    apronRadius + 0.018
+                );
+                petal.rotation.z = -fanAngle;
+                moduleTemplate.add(petal);
+
+                // Gold shadow leaf behind top crest
+                if (Math.abs(p) <= 1) {
+                    const gPetal = new THREE.Mesh(petalGeo, mats.antiqueGold);
+                    gPetal.scale.set(0.45, 1.25, 0.4);
+                    gPetal.position.set(
+                        Math.sin(fanAngle) * 0.065,
+                        topY - 0.174,
+                        apronRadius + 0.008
+                    );
+                    gPetal.rotation.z = -fanAngle;
+                    moduleTemplate.add(gPetal);
+                }
+            }
+
+            // Bottom drop pendant below medallion
+            const dropFinial = new THREE.Mesh(petalGeo, mats.ivoryCarving);
+            dropFinial.scale.set(1.1, 1.3, 0.55);
+            dropFinial.position.set(0, topY - 0.345, apronRadius + 0.015);
+            moduleTemplate.add(dropFinial);
+
+            const dropGold = new THREE.Mesh(beadGeo, mats.antiqueGold);
+            dropGold.scale.set(1.3, 1.3, 0.8);
+            dropGold.position.set(0, topY - 0.325, apronRadius + 0.008);
+            moduleTemplate.add(dropGold);
+
+            // Left & Right S-Scrolls and Volutes (white + antique gold recesses)
+            [-1, 1].forEach((side) => {
+                moduleTemplate.add(createApronScroll(side, false));
+                moduleTemplate.add(createApronScroll(side, true));
+                moduleTemplate.add(createLowerVolute(side, false));
+                moduleTemplate.add(createLowerVolute(side, true));
+
+                // Acanthus leaf curls tucked into the scroll curves
+                for (let k = 0; k < 3; k++) {
+                    const a = side * (0.14 + k * 0.068);
+                    const leaf = new THREE.Mesh(petalGeo, mats.ivoryCarving);
+                    leaf.scale.set(0.7, 1.35, 0.42);
+                    leaf.position.set(
+                        Math.sin(a) * (apronRadius + 0.022),
+                        topY - 0.205 - k * 0.012,
+                        Math.cos(a) * (apronRadius + 0.022)
+                    );
+                    leaf.rotation.y = a;
+                    leaf.rotation.z = -side * (0.5 + k * 0.2);
+                    moduleTemplate.add(leaf);
+                }
+            });
+
+            // Shield drop connector halfway between medallions
+            const shieldAngle = Math.PI / medallionCount;
+            const shieldMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.065, 0.02, 0.14, 6),
+                mats.ivoryCarving
+            );
+            shieldMesh.scale.set(1.0, 1.0, 0.35);
+            shieldMesh.position.set(
+                Math.sin(shieldAngle) * (apronRadius + 0.015),
+                topY - 0.225,
+                Math.cos(shieldAngle) * (apronRadius + 0.015)
+            );
+            shieldMesh.rotation.y = shieldAngle;
+            moduleTemplate.add(shieldMesh);
+
+            // Clone module around all 8 sides
+            for (let i = 0; i < medallionCount; i++) {
+                const mod = moduleTemplate.clone();
+                mod.rotation.y = (i / medallionCount) * Math.PI * 2;
+                apronGroup.add(mod);
+            }
+            group.add(apronGroup);
+
+            // ------------------------------------------------------------------------
+            // C. CENTRAL TURNED & FLUTED PEDESTAL COLUMN WITH CARVED COLLARS
+            // ------------------------------------------------------------------------
+            const pedProfile = [
+                new THREE.Vector2(0.0,  0.34),   // Bottom central finial tip
+                new THREE.Vector2(0.06, 0.35),
+                new THREE.Vector2(0.11, 0.38),
+                new THREE.Vector2(0.14, 0.44),   // Lower hub where legs attach
+                new THREE.Vector2(0.15, 0.56),
+                new THREE.Vector2(0.19, 0.62),   // Wide turned collar ring
+                new THREE.Vector2(0.15, 0.67),
+                new THREE.Vector2(0.13, 0.72),   // Slim waist
+                new THREE.Vector2(0.16, 0.77),
+                new THREE.Vector2(0.22, 0.84),   // Ornate carved upper bulb
+                new THREE.Vector2(0.23, 0.90),
+                new THREE.Vector2(0.19, 0.95),
+                new THREE.Vector2(0.24, 0.99),   // Upper mounting capital
+                new THREE.Vector2(0.26, topY - 0.25)
+            ];
+
+            const pedGeo = new THREE.LatheGeometry(pedProfile, 48);
+            const pedMesh = new THREE.Mesh(pedGeo, mats.ivoryLacquer);
+            pedMesh.castShadow = true;
+            pedMesh.receiveShadow = true;
+            group.add(pedMesh);
+
+            // Gold accent rings on the turned pedestal collars
+            [
+                { y: 0.62, r: 0.192, tube: 0.008 },
+                { y: 0.76, r: 0.162, tube: 0.007 },
+                { y: 0.95, r: 0.195, tube: 0.008 }
+            ].forEach((ring) => {
+                const m = new THREE.Mesh(new THREE.TorusGeometry(ring.r, ring.tube, 12, 48), mats.antiqueGold);
+                m.rotation.x = Math.PI / 2;
+                m.position.y = ring.y;
+                group.add(m);
+            });
+
+            // Sculpted acanthus leaves & gold scrolls wrapping the upper pedestal bulb
+            const bulbLeaves = 10;
+            for (let i = 0; i < bulbLeaves; i++) {
+                const a = (i / bulbLeaves) * Math.PI * 2;
+                const leaf = new THREE.Mesh(petalGeo, mats.ivoryCarving);
+                leaf.scale.set(1.25, 2.2, 0.65);
+                leaf.position.set(Math.sin(a) * 0.225, 0.87, Math.cos(a) * 0.225);
+                leaf.rotation.y = a;
+                leaf.rotation.x = 0.15;
+                group.add(leaf);
+
+                const goldAccent = new THREE.Mesh(beadGeo, mats.antiqueGold);
+                goldAccent.scale.set(1.4, 2.0, 0.8);
+                goldAccent.position.set(Math.sin(a + 0.16) * 0.218, 0.85, Math.cos(a + 0.16) * 0.218);
+                goldAccent.rotation.y = a + 0.16;
+                group.add(goldAccent);
+            }
+
+            // ------------------------------------------------------------------------
+            // D. FOUR GRACEFULLY CURVED CABRIOLE LEGS WITH ACANTHUS RELIEFS & GOLD TRIM
+            // ------------------------------------------------------------------------
+            function buildCabrioleLeg() {
+                const legGroup = new THREE.Group();
+
+                // Graceful S-curve spine from pedestal hub down to the floor
+                const legPoints = [
+                    new THREE.Vector3(0.0, 0.52, 0.11),
+                    new THREE.Vector3(0.0, 0.50, 0.28),
+                    new THREE.Vector3(0.0, 0.42, 0.48),  // Broad sculpted knee
+                    new THREE.Vector3(0.0, 0.27, 0.65),
+                    new THREE.Vector3(0.0, 0.14, 0.78),  // Slim ankle curve
+                    new THREE.Vector3(0.0, 0.08, 0.88),  // Scrolled foot swell
+                    new THREE.Vector3(0.0, 0.04, 0.91)
+                ];
+                const legCurve = new THREE.CatmullRomCurve3(legPoints);
+
+                // Custom tapered elliptical loft geometry for authentic cabriole silhouette
+                const steps = 36;
+                const radialSegs = 16;
+                const positions = [];
+                const normals = [];
+                const uvs = [];
+                const indices = [];
+
+                const frames = legCurve.computeFrenetFrames(steps, false);
+
+                for (let i = 0; i <= steps; i++) {
+                    const t = i / steps;
+                    const pt = legCurve.getPointAt(t);
+
+                    // Profile width & height along the leg (thick shoulder/knee -> slim ankle -> flared scroll foot)
+                    let rx, ry;
+                    if (t < 0.35) {
+                        const k = t / 0.35;
+                        rx = THREE.MathUtils.lerp(0.095, 0.082, k);
+                        ry = THREE.MathUtils.lerp(0.105, 0.088, k);
+                    } else if (t < 0.78) {
+                        const k = (t - 0.35) / 0.43;
+                        rx = THREE.MathUtils.lerp(0.082, 0.052, k);
+                        ry = THREE.MathUtils.lerp(0.088, 0.058, k);
+                    } else {
+                        const k = (t - 0.78) / 0.22;
+                        const swell = Math.sin(k * Math.PI);
+                        rx = THREE.MathUtils.lerp(0.052, 0.068, k) + swell * 0.022;
+                        ry = THREE.MathUtils.lerp(0.058, 0.062, k) + swell * 0.026;
+                    }
+
+                    // Keep horizontal cross-section aligned nicely in X and up-ish normal
+                    const tangent = frames.tangents[i];
+                    const right = new THREE.Vector3(1, 0, 0);
+                    const up = new THREE.Vector3().crossVectors(tangent, right).normalize();
+
+                    for (let j = 0; j <= radialSegs; j++) {
+                        const a = (j / radialSegs) * Math.PI * 2;
+                        const cosA = Math.cos(a);
+                        const sinA = Math.sin(a);
+
+                        // Slight sculpted flute ridge along top & sides
+                        const ridge = 1.0 + 0.04 * Math.cos(a * 4);
+                        const vx = pt.x + right.x * (cosA * rx * ridge) + up.x * (sinA * ry * ridge);
+                        const vy = pt.y + right.y * (cosA * rx * ridge) + up.y * (sinA * ry * ridge);
+                        const vz = pt.z + right.z * (cosA * rx * ridge) + up.z * (sinA * ry * ridge);
+
+                        positions.push(vx, vy, vz);
+                        const n = new THREE.Vector3(
+                            right.x * cosA + up.x * sinA,
+                            right.y * cosA + up.y * sinA,
+                            right.z * cosA + up.z * sinA
+                        ).normalize();
+                        normals.push(n.x, n.y, n.z);
+                        uvs.push(j / radialSegs, t);
+                    }
+                }
+
+                for (let i = 0; i < steps; i++) {
+                    for (let j = 0; j < radialSegs; j++) {
+                        const a = i * (radialSegs + 1) + j;
+                        const b = (i + 1) * (radialSegs + 1) + j;
+                        const c = (i + 1) * (radialSegs + 1) + (j + 1);
+                        const d = i * (radialSegs + 1) + (j + 1);
+                        indices.push(a, b, d);
+                        indices.push(b, c, d);
+                    }
+                }
+
+                const legGeo = new THREE.BufferGeometry();
+                legGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                legGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+                legGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+                legGeo.setIndex(indices);
+                legGeo.computeVertexNormals();
+
+                const legMesh = new THREE.Mesh(legGeo, mats.ivoryLacquer);
+                legMesh.castShadow = true;
+                legMesh.receiveShadow = true;
+                legGroup.add(legMesh);
+
+                // Rounded floor pad directly under scrolled foot (resting cleanly at y = 0)
+                const footPad = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.048, 0.044, 0.042, 20),
+                    mats.ivoryLacquer
+                );
+                footPad.position.set(0, 0.021, 0.90);
+                footPad.castShadow = true;
+                footPad.receiveShadow = true;
+                legGroup.add(footPad);
+
+                // Scrolled volute toe cap
+                const scrollFoot = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.072, 18, 14),
+                    mats.ivoryCarving
+                );
+                scrollFoot.scale.set(1.05, 1.12, 1.18);
+                scrollFoot.position.set(0, 0.095, 0.905);
+                scrollFoot.castShadow = true;
+                legGroup.add(scrollFoot);
+
+                // Twin gold trim ribbons tracing both sides of the cabriole leg
+                [-1, 1].forEach((side) => {
+                    const trimPts = [];
+                    for (let i = 1; i <= 14; i++) {
+                        const t = i / 15;
+                        const p = legCurve.getPointAt(t);
+                        const offsetX = side * THREE.MathUtils.lerp(0.088, 0.056, t);
+                        trimPts.push(new THREE.Vector3(offsetX, p.y - 0.015, p.z + 0.01));
+                    }
+                    const trimCurve = new THREE.CatmullRomCurve3(trimPts);
+                    const trimMesh = new THREE.Mesh(
+                        new THREE.TubeGeometry(trimCurve, 24, 0.010, 8, false),
+                        mats.antiqueGold
+                    );
+                    legGroup.add(trimMesh);
+
+                    // Gold volute spiral detail on each side of the foot
+                    const footSpiral = new THREE.Mesh(
+                        new THREE.TorusGeometry(0.036, 0.008, 10, 20, Math.PI * 1.6),
+                        mats.antiqueGold
+                    );
+                    footSpiral.rotation.y = Math.PI / 2;
+                    footSpiral.position.set(side * 0.068, 0.095, 0.905);
+                    legGroup.add(footSpiral);
+                });
+
+                // Sculpted Acanthus Leaf Relief along the top knee of the cabriole leg
+                for (let k = 0; k < 5; k++) {
+                    const t = 0.22 + k * 0.065;
+                    const p = legCurve.getPointAt(t);
+                    const leaf = new THREE.Mesh(petalGeo, mats.ivoryCarving);
+                    leaf.scale.set(1.6 - k * 0.14, 0.65, 1.9 - k * 0.12);
+                    leaf.position.set(0, p.y + 0.072 - k * 0.004, p.z + 0.025);
+                    leaf.rotation.x = 0.55 + k * 0.08;
+                    legGroup.add(leaf);
+
+                    // Gold recess accent flanking knee acanthus
+                    if (k < 4) {
+                        [-1, 1].forEach((side) => {
+                            const gCurl = new THREE.Mesh(beadGeo, mats.antiqueGold);
+                            gCurl.scale.set(0.8, 0.8, 1.6);
+                            gCurl.position.set(side * (0.068 - k * 0.005), p.y + 0.045, p.z + 0.02);
+                            legGroup.add(gCurl);
+                        });
+                    }
+                }
+
+                // Shoulder collar ring where leg joins central pedestal
+                const shoulderRing = new THREE.Mesh(
+                    new THREE.TorusGeometry(0.098, 0.011, 10, 24),
+                    mats.antiqueGold
+                );
+                shoulderRing.position.set(0, 0.515, 0.16);
+                legGroup.add(shoulderRing);
+
+                return legGroup;
+            }
+
+            // Place 4 cabriole legs symmetrically around the pedestal
+            for (let i = 0; i < 4; i++) {
+                const leg = buildCabrioleLeg();
+                leg.rotation.y = (i * Math.PI) / 2 + Math.PI / 4;
+                group.add(leg);
+            }
+
+            return group;
+        }
+
+        /**
+         * ============================================================================
+         * 5. BUILD TABLETOP DECORATIONS
+         * Cream lace doily, ribbed glass & footed votive candles with animated
+         * flickering flames, and antique brushed-gold accent dishes.
+         * ============================================================================
+         */
+        function buildDecorations(mats) {
+            const decorGroup = new THREE.Group();
+            const surfaceY = 1.24; // Exact top surface of the table
+
+            // ------------------------------------------------------------------------
+            // A. DELICATE CREAM LACE DOILY
+            // ------------------------------------------------------------------------
+            const doilyTex = createLaceDoilyTexture();
+            const doilyMat = new THREE.MeshStandardMaterial({
+                map: doilyTex,
+                transparent: true,
+                opacity: 0.92,
+                roughness: 0.88,
+                metalness: 0.0,
+                depthWrite: false
+            });
+            const doilyMesh = new THREE.Mesh(new THREE.CircleGeometry(0.62, 64), doilyMat);
+            doilyMesh.rotation.x = -Math.PI / 2;
+            doilyMesh.position.y = surfaceY + 0.0025;
+            doilyMesh.receiveShadow = true;
+            decorGroup.add(doilyMesh);
+
+            // ------------------------------------------------------------------------
+            // B. GLASS VOTIVE CANDLE HOLDERS, FOOTED CUPS & ANIMATED FLAMES
+            // ------------------------------------------------------------------------
+            const flameGlowTex = createFlameGlowTexture();
+            const flameOuterGeo = new THREE.ConeGeometry(0.014, 0.052, 10);
+            flameOuterGeo.translate(0, 0.024, 0);
+            const flameInnerGeo = new THREE.ConeGeometry(0.007, 0.028, 8);
+            flameInnerGeo.translate(0, 0.014, 0);
+
+            const flameOuterMat = new THREE.MeshBasicMaterial({
+                color: 0xffa638,
+                transparent: true,
+                opacity: 0.92
+            });
+            const flameInnerMat = new THREE.MeshBasicMaterial({
+                color: 0xfff8dc
+            });
+
+            function createCandleVotive(type, x, z) {
+                const holderGroup = new THREE.Group();
+                holderGroup.position.set(x, surfaceY + 0.002, z);
+
+                let flameY = 0.12;
+                let waxHeight = 0.09;
+                let waxRadius = 0.044;
+
+                if (type === 'footed') {
+                    // Elegant footed glass candle goblet
+                    const gobletProfile = [
+                        new THREE.Vector2(0.0,   0.0),
+                        new THREE.Vector2(0.052, 0.0),
+                        new THREE.Vector2(0.048, 0.010),
+                        new THREE.Vector2(0.018, 0.024),
+                        new THREE.Vector2(0.016, 0.072),
+                        new THREE.Vector2(0.048, 0.095),
+                        new THREE.Vector2(0.064, 0.225),
+                        new THREE.Vector2(0.058, 0.225),
+                        new THREE.Vector2(0.044, 0.105),
+                        new THREE.Vector2(0.0,   0.095)
+                    ];
+                    const glass = new THREE.Mesh(new THREE.LatheGeometry(gobletProfile, 32), mats.ribbedGlass);
+                    holderGroup.add(glass);
+
+                    waxHeight = 0.088;
+                    waxRadius = 0.042;
+                    const wax = new THREE.Mesh(
+                        new THREE.CylinderGeometry(waxRadius, waxRadius * 0.9, waxHeight, 20),
+                        mats.wax
+                    );
+                    wax.position.y = 0.10 + waxHeight / 2;
+                    holderGroup.add(wax);
+                    flameY = 0.10 + waxHeight + 0.008;
+
+                } else if (type === 'tallRibbed') {
+                    // Clear ribbed cylinder votive holder
+                    const cylProfile = [
+                        new THREE.Vector2(0.0,   0.0),
+                        new THREE.Vector2(0.058, 0.0),
+                        new THREE.Vector2(0.066, 0.175),
+                        new THREE.Vector2(0.060, 0.175),
+                        new THREE.Vector2(0.052, 0.014),
+                        new THREE.Vector2(0.0,   0.014)
+                    ];
+                    const glass = new THREE.Mesh(new THREE.LatheGeometry(cylProfile, 32), mats.ribbedGlass);
+                    holderGroup.add(glass);
+
+                    waxHeight = 0.115;
+                    waxRadius = 0.046;
+                    const wax = new THREE.Mesh(
+                        new THREE.CylinderGeometry(waxRadius, waxRadius, waxHeight, 20),
+                        mats.wax
+                    );
+                    wax.position.y = 0.015 + waxHeight / 2;
+                    holderGroup.add(wax);
+                    flameY = 0.015 + waxHeight + 0.008;
+
+                } else if (type === 'lowAmber') {
+                    // Low sculpted antique amber-gold mercury glass votive
+                    const bowlProfile = [
+                        new THREE.Vector2(0.0,   0.0),
+                        new THREE.Vector2(0.046, 0.0),
+                        new THREE.Vector2(0.066, 0.055),
+                        new THREE.Vector2(0.056, 0.105),
+                        new THREE.Vector2(0.050, 0.105),
+                        new THREE.Vector2(0.058, 0.055),
+                        new THREE.Vector2(0.042, 0.012),
+                        new THREE.Vector2(0.0,   0.012)
+                    ];
+                    const glass = new THREE.Mesh(new THREE.LatheGeometry(bowlProfile, 28), mats.amberGlass);
+                    holderGroup.add(glass);
+
+                    waxHeight = 0.062;
+                    waxRadius = 0.042;
+                    const wax = new THREE.Mesh(
+                        new THREE.CylinderGeometry(waxRadius, waxRadius * 0.9, waxHeight, 18),
+                        mats.wax
+                    );
+                    wax.position.y = 0.013 + waxHeight / 2;
+                    holderGroup.add(wax);
+                    flameY = 0.013 + waxHeight + 0.008;
+
+                } else {
+                    // Low clear ribbed glass votive
+                    const lowProfile = [
+                        new THREE.Vector2(0.0,   0.0),
+                        new THREE.Vector2(0.052, 0.0),
+                        new THREE.Vector2(0.058, 0.115),
+                        new THREE.Vector2(0.052, 0.115),
+                        new THREE.Vector2(0.046, 0.012),
+                        new THREE.Vector2(0.0,   0.012)
+                    ];
+                    const glass = new THREE.Mesh(new THREE.LatheGeometry(lowProfile, 28), mats.ribbedGlass);
+                    holderGroup.add(glass);
+
+                    waxHeight = 0.068;
+                    waxRadius = 0.041;
+                    const wax = new THREE.Mesh(
+                        new THREE.CylinderGeometry(waxRadius, waxRadius, waxHeight, 18),
+                        mats.wax
+                    );
+                    wax.position.y = 0.013 + waxHeight / 2;
+                    holderGroup.add(wax);
+                    flameY = 0.013 + waxHeight + 0.008;
+                }
+
+                // Candle wick
+                const wick = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.002, 0.002, 0.012, 6),
+                    new THREE.MeshBasicMaterial({ color: 0x1e1812 })
+                );
+                wick.position.y = flameY - 0.004;
+                holderGroup.add(wick);
+
+                // Animated Flame Assembly
+                const flameGroup = new THREE.Group();
+                flameGroup.position.y = flameY;
+
+                const outerFlame = new THREE.Mesh(flameOuterGeo, flameOuterMat.clone());
+                const innerFlame = new THREE.Mesh(flameInnerGeo, flameInnerMat);
+                flameGroup.add(outerFlame);
+                flameGroup.add(innerFlame);
+
+                // Soft additive glow halo sprite
+                const glowSprite = new THREE.Sprite(
+                    new THREE.SpriteMaterial({
+                        map: flameGlowTex,
+                        color: 0xffb85c,
+                        transparent: true,
+                        opacity: 0.72,
+                        blending: THREE.AdditiveBlending,
+                        depthWrite: false
+                    })
+                );
+                glowSprite.scale.set(0.18, 0.22, 1);
+                glowSprite.position.y = 0.025;
+                flameGroup.add(glowSprite);
+
+                holderGroup.add(flameGroup);
+
+                candleFlames.push({
+                    group: flameGroup,
+                    sprite: glowSprite,
+                    phase: Math.random() * Math.PI * 2,
+                    speed: 5.5 + Math.random() * 4.5
+                });
+
+                return holderGroup;
+            }
+
+            // Balanced candle arrangement featuring a centerpiece cluster on the lace doily
+            // and symmetrical votives framing the tabletop
+            const candleSpecs = [
+                // Centerpiece candle cluster resting gracefully on the lace doily
+                { type: 'footed',     x:  0.00, z: -0.04 },
+                { type: 'tallRibbed', x: -0.17, z:  0.10 },
+                { type: 'lowAmber',   x:  0.16, z:  0.11 },
+                // Left cluster
+                { type: 'footed',     x: -0.64, z: -0.18 },
+                { type: 'tallRibbed', x: -0.82, z:  0.04 },
+                { type: 'lowClear',   x: -0.66, z:  0.22 },
+                { type: 'lowAmber',   x: -0.96, z:  0.14 },
+                // Right cluster
+                { type: 'footed',     x:  0.64, z: -0.18 },
+                { type: 'tallRibbed', x:  0.82, z:  0.04 },
+                { type: 'lowClear',   x:  0.66, z:  0.22 },
+                { type: 'lowAmber',   x:  0.42, z:  0.34 },
+                // Back accents for 360-degree visual harmony
+                { type: 'tallRibbed', x: -0.26, z: -0.62 },
+                { type: 'lowAmber',   x:  0.26, z: -0.62 }
+            ];
+
+            candleSpecs.forEach((c) => {
+                decorGroup.add(createCandleVotive(c.type, c.x, c.z));
+            });
+
+            // Warm Candlelight PointLights (4 well-placed lights for rich reflections at 60fps)
+            const lightPositions = [
+                [ 0.00, surfaceY + 0.30,  0.04],
+                [-0.74, surfaceY + 0.26,  0.08],
+                [ 0.72, surfaceY + 0.26,  0.08],
+                [ 0.00, surfaceY + 0.26, -0.60]
+            ];
+            lightPositions.forEach((pos, idx) => {
+                const ptLight = new THREE.PointLight(0xffa447, 0.55, 3.6, 1.8);
+                ptLight.position.set(pos[0], pos[1], pos[2]);
+                if (idx < 2) {
+                    ptLight.castShadow = true;
+                    ptLight.shadow.mapSize.set(512, 512);
+                    ptLight.shadow.bias = -0.0015;
+                }
+                decorGroup.add(ptLight);
+                candlePointLights.push({
+                    light: ptLight,
+                    phase: idx * 1.7 + 0.5,
+                    baseIntensityStudio: 0.48,
+                    baseIntensityCandle: 1.55
+                });
+            });
+
+            // ------------------------------------------------------------------------
+            // C. SMALL ANTIQUE GOLD ACCENT DISHES
+            // ------------------------------------------------------------------------
+            function createGoldDish(x, z, hasLid) {
+                const dishGroup = new THREE.Group();
+                dishGroup.position.set(x, surfaceY + 0.002, z);
+
+                const dishProfile = [
+                    new THREE.Vector2(0.0,   0.0),
+                    new THREE.Vector2(0.065, 0.0),
+                    new THREE.Vector2(0.105, 0.022),
+                    new THREE.Vector2(0.112, 0.028),
+                    new THREE.Vector2(0.098, 0.028),
+                    new THREE.Vector2(0.062, 0.008),
+                    new THREE.Vector2(0.0,   0.008)
+                ];
+                const dish = new THREE.Mesh(new THREE.LatheGeometry(dishProfile, 32), mats.urnGold);
+                dish.castShadow = true;
+                dish.receiveShadow = true;
+                dishGroup.add(dish);
+
+                if (hasLid) {
+                    // Decorative finial lid
+                    const lid = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.062, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.45),
+                        mats.antiqueGold
+                    );
+                    lid.scale.set(1.0, 0.55, 1.0);
+                    lid.position.y = 0.012;
+                    dishGroup.add(lid);
+
+                    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 10), mats.antiqueGold);
+                    knob.position.y = 0.052;
+                    dishGroup.add(knob);
+                }
+
+                return dishGroup;
+            }
+
+            decorGroup.add(createGoldDish(-0.36, 0.36, false));
+            decorGroup.add(createGoldDish(0.96, 0.16, true));
+            decorGroup.add(createGoldDish(-0.18, 0.68, false));
+
+            return decorGroup;
+        }
+
+        /**
+         * ============================================================================
+         * 6. STUDIO ENVIRONMENT, REFLECTIVE FLOOR & LIGHTING RIG
+         * ============================================================================
+         */
+        function buildStudioEnvironment() {
+            // Subtle dark charcoal matte-reflective studio floor
+            const floorGeo = new THREE.CircleGeometry(18, 64);
+            const floorMat = new THREE.MeshStandardMaterial({
+                color: 0x18181b,
+                roughness: 0.62,
+                metalness: 0.16
+            });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = 0;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            // Subtle dark cyclorama dome backdrop with gentle radial gradient feel
+            const domeGeo = new THREE.SphereGeometry(22, 32, 24);
+            const domeMat = new THREE.MeshBasicMaterial({
+                color: 0x151518,
+                side: THREE.BackSide
+            });
+            const dome = new THREE.Mesh(domeGeo, domeMat);
+            scene.add(dome);
+
+            // Studio Lighting Rig
+            const hemiLight = new THREE.HemisphereLight(0xf6f2ea, 0x1c1c22, 0.52);
+            scene.add(hemiLight);
+
+            // Primary studio softbox key light (front-right overhead)
+            const keyLight = new THREE.DirectionalLight(0xfff9f0, 1.45);
+            keyLight.position.set(3.8, 5.6, 3.6);
+            keyLight.castShadow = true;
+            keyLight.shadow.mapSize.set(2048, 2048);
+            keyLight.shadow.camera.near = 1.0;
+            keyLight.shadow.camera.far = 15;
+            const d = 2.6;
+            keyLight.shadow.camera.left = -d;
+            keyLight.shadow.camera.right = d;
+            keyLight.shadow.camera.top = d;
+            keyLight.shadow.camera.bottom = -d;
+            keyLight.shadow.bias = -0.0006;
+            keyLight.shadow.radius = 3.5;
+            scene.add(keyLight);
+
+            // Cool-neutral fill light (left side) to define carving shadows softly
+            const fillLight = new THREE.DirectionalLight(0xdce6f5, 0.58);
+            fillLight.position.set(-4.5, 3.0, 2.2);
+            scene.add(fillLight);
+
+            // Crisp warm rim light (back-left) to make glossy ivory & antique gold pop
+            const rimLight = new THREE.SpotLight(0xffe9c7, 1.35, 16, Math.PI / 4, 0.6, 1.2);
+            rimLight.position.set(-2.8, 4.4, -4.4);
+            rimLight.target.position.set(0, 0.9, 0);
+            scene.add(rimLight);
+            scene.add(rimLight.target);
+
+            studioLights = { hemiLight, keyLight, fillLight, rimLight };
+        }
+
+        /**
+         * ============================================================================
+         * 7. INITIALIZE SCENE, UI EVENTS & ANIMATION LOOP
+         * ============================================================================
+         */
+        function init() {
+            const container = document.getElementById('canvas-container');
+            clock = new THREE.Clock();
+
+            // Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x141417);
+            scene.fog = new THREE.FogExp2(0x141417, 0.048);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(
+                36,
+                container.clientWidth / container.clientHeight,
+                0.1,
+                60
+            );
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({
+                antialias: true,
+                powerPreference: 'high-performance'
+            });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.08;
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // Procedural Studio Reflection Environment
+            scene.environment = createStudioEnvironmentMap(renderer);
+
+            // Build Studio, Table & Decorations
+            buildStudioEnvironment();
+            const materials = createMaterials();
+
+            tableGroup = buildBaroqueTable(materials);
+            scene.add(tableGroup);
+
+            decorationsGroup = buildDecorations(materials);
+            scene.add(decorationsGroup);
+
+            // Smooth Orbit Controls
+            controls = new SmoothOrbitControls(camera, renderer.domElement);
+            controls.autoRotate = appState.autoRotate;
+
+            // Bind Minimalist UI Toggles
+            bindUI();
+
+            // Responsive Resize Handler
+            window.addEventListener('resize', () => {
+                const w = container.clientWidth;
+                const h = container.clientHeight;
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
+                renderer.setSize(w, h);
+            });
+
+            // Fade out loader once first frame is ready
+            const loader = document.getElementById('loader');
+            if (loader) {
+                setTimeout(() => loader.classList.add('loader-hidden'), 220);
+            }
+
+            // Start Animation Loop
+            animate();
+        }
+
+        function bindUI() {
+            const btnRotate = document.getElementById('btn-rotate');
+            const btnLighting = document.getElementById('btn-lighting');
+            const labelLighting = document.getElementById('label-lighting');
+            const btnDecor = document.getElementById('btn-decor');
+            const btnReset = document.getElementById('btn-reset');
+
+            btnRotate.addEventListener('click', () => {
+                appState.autoRotate = !appState.autoRotate;
+                controls.autoRotate = appState.autoRotate;
+                btnRotate.classList.toggle('active', appState.autoRotate);
+            });
+
+            btnLighting.addEventListener('click', () => {
+                appState.candlelightMode = !appState.candlelightMode;
+                btnLighting.classList.toggle('active', appState.candlelightMode);
+                labelLighting.textContent = appState.candlelightMode ? 'Candlelight: On' : 'Candlelight';
+            });
+
+            btnDecor.addEventListener('click', () => {
+                appState.decorationsVisible = !appState.decorationsVisible;
+                btnDecor.classList.toggle('active', appState.decorationsVisible);
+            });
+
+            btnReset.addEventListener('click', () => {
+                controls.reset();
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.getElapsedTime();
+
+            // Update smooth damped camera controls
+            controls.update(dt);
+
+            // Smooth transition between Studio Mode (0) and Romantic Candlelight Mode (1)
+            const targetBlend = appState.candlelightMode ? 1.0 : 0.0;
+            appState.lightingBlend += (targetBlend - appState.lightingBlend) * (1 - Math.exp(-4.5 * dt));
+            const b = appState.lightingBlend;
+
+            // Interpolate studio lighting intensities
+            studioLights.hemiLight.intensity = THREE.MathUtils.lerp(0.52, 0.12, b);
+            studioLights.keyLight.intensity  = THREE.MathUtils.lerp(1.45, 0.16, b);
+            studioLights.fillLight.intensity = THREE.MathUtils.lerp(0.58, 0.14, b);
+            studioLights.rimLight.intensity  = THREE.MathUtils.lerp(1.35, 0.42, b);
+            renderer.toneMappingExposure     = THREE.MathUtils.lerp(1.08, 1.24, b);
+
+            // Smoothly show/hide tabletop decorations
+            const targetDecorScale = appState.decorationsVisible ? 1.0 : 0.0;
+            appState.decorScale += (targetDecorScale - appState.decorScale) * (1 - Math.exp(-8.0 * dt));
+            decorationsGroup.visible = appState.decorScale > 0.01;
+            if (decorationsGroup.visible) {
+                const s = Math.max(0.001, appState.decorScale);
+                decorationsGroup.scale.set(s, s, s);
+                // Keep bottom of decorations anchored at tabletop surface during scale
+                decorationsGroup.position.y = (1 - s) * 1.24;
+            }
+
+            // Animate realistic flickering candle flames & warm point lights
+            if (decorationsGroup.visible) {
+                candleFlames.forEach((f) => {
+                    const flicker =
+                        Math.sin(elapsed * f.speed + f.phase) * 0.11 +
+                        Math.sin(elapsed * (f.speed * 2.3) + f.phase * 1.7) * 0.06;
+                    const swayX = Math.sin(elapsed * 3.4 + f.phase) * 0.06;
+                    const swayZ = Math.cos(elapsed * 2.9 + f.phase) * 0.05;
+
+                    f.group.scale.set(
+                        1.0 + flicker * 0.35,
+                        1.0 + flicker * 0.85 + b * 0.12,
+                        1.0 + flicker * 0.35
+                    );
+                    f.group.rotation.set(swayX, 0, swayZ);
+                    f.sprite.material.opacity = THREE.MathUtils.lerp(0.62, 0.94, b) + flicker * 0.25;
+                    const spriteSize = THREE.MathUtils.lerp(0.17, 0.26, b) + flicker * 0.03;
+                    f.sprite.scale.set(spriteSize, spriteSize * 1.22, 1);
+                });
+
+                candlePointLights.forEach((cl) => {
+                    const flicker =
+                        Math.sin(elapsed * 7.2 + cl.phase) * 0.09 +
+                        Math.sin(elapsed * 13.5 + cl.phase * 2.1) * 0.05;
+                    const base = THREE.MathUtils.lerp(cl.baseIntensityStudio, cl.baseIntensityCandle, b);
+                    cl.light.intensity = Math.max(0.1, (base + flicker * base * 0.45) * appState.decorScale);
+                });
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Start 3D studio scene on window load
+        window.onload = function () {
+            try {
+                init();
+            } catch (err) {
+                console.error('Failed to initialize 3D scene:', err);
+                const loader = document.getElementById('loader');
+                if (loader) {
+                    loader.innerHTML = '<p class="text-sm text-zinc-400">WebGL is required to view this 3D studio scene.</p>';
+                }
+            }
+        };
+    </script>
+</body>
+</html>

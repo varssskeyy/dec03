@@ -1,0 +1,1417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Himalayan Balcony View</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b0d10;
+        }
+
+        /* Viewport container with subtle first-person breathing & parallax */
+        #scene-viewport {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #1a2430;
+            cursor: default;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* Subtle filmic vignette for natural human eye peripheral vision */
+        #vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            background: radial-gradient(
+                ellipse at 50% 46%,
+                rgba(0, 0, 0, 0) 56%,
+                rgba(8, 10, 14, 0.22) 86%,
+                rgba(4, 6, 10, 0.45) 100%
+            );
+            z-index: 4;
+        }
+
+        /* Dedicated canvas for curved, feathered realistic human eyelids */
+        #blink-canvas {
+            z-index: 10;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="scene-viewport">
+        <!-- Layer 1: WebGL GLSL Photorealistic Sky, Snow-Capped Himalayas, Misty Ridges & Sea of Clouds -->
+        <canvas id="gl-backdrop"></canvas>
+        <!-- Layer 2: Procedural Himalayan Pine Trees, Foreground Mist, Balcony, Open Glass Doors & Blurred Interior -->
+        <canvas id="fg-canvas"></canvas>
+        <!-- Layer 3: Subtle Peripheral Vignette -->
+        <div id="vignette"></div>
+        <!-- Layer 4: Realistic Curved Eyelid Blink Overlay -->
+        <canvas id="blink-canvas"></canvas>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // =================================================================
+            // DOM & CANVAS REFERENCES
+            // =================================================================
+            const glCanvas = document.getElementById('gl-backdrop');
+            const fgCanvas = document.getElementById('fg-canvas');
+            const blinkCanvas = document.getElementById('blink-canvas');
+
+            const fgCtx = fgCanvas.getContext('2d');
+            const blinkCtx = blinkCanvas.getContext('2d');
+
+            // Offscreen caches for ultra-detailed static/semi-static layers
+            const treeLeftCanvas = document.createElement('canvas');
+            const treeRightCanvas = document.createElement('canvas');
+            const treeSmallCanvas = document.createElement('canvas');
+            const archCanvas = document.createElement('canvas');
+            const blurFgCanvas = document.createElement('canvas');
+
+            let W = window.innerWidth;
+            let H = window.innerHeight;
+            let DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+            // Subtle parallax & first-person breathing state
+            let targetMouseX = 0;
+            let targetMouseY = 0;
+            let mouseX = 0;
+            let mouseY = 0;
+
+            // =================================================================
+            // REALISTIC HUMAN EYE-BLINK CONTROLLER
+            // =================================================================
+            const blinkState = {
+                progress: 0,       // 0 = fully open, 1 = fully closed
+                active: false,
+                phase: 'idle',     // 'closing' | 'hold' | 'opening' | 'idle'
+                timer: 0,
+                nextBlinkAt: 3.4,  // First blink after ~3.4 seconds
+                doubleBlinkPending: false,
+                closeDuration: 0.115,
+                holdDuration: 0.045,
+                openDuration: 0.185
+            };
+
+            /**
+             * Triggers a natural human eye blink.
+             */
+            function triggerBlink(isDouble = false) {
+                if (blinkState.active) return;
+                blinkState.active = true;
+                blinkState.phase = 'closing';
+                blinkState.timer = 0;
+                blinkState.progress = 0;
+                blinkState.doubleBlinkPending = isDouble;
+            }
+
+            /**
+             * Updates eyelid animation curve with realistic fast close and softer reopen.
+             */
+            function updateBlink(dt, elapsed) {
+                if (!blinkState.active) {
+                    if (elapsed >= blinkState.nextBlinkAt) {
+                        // Occasionally perform a natural relaxed double-blink (~22% chance)
+                        const doDouble = Math.random() < 0.22;
+                        triggerBlink(doDouble);
+                        blinkState.nextBlinkAt = elapsed + 4.8 + Math.random() * 3.8;
+                    }
+                    return;
+                }
+
+                blinkState.timer += dt;
+
+                if (blinkState.phase === 'closing') {
+                    const t = Math.min(1, blinkState.timer / blinkState.closeDuration);
+                    // Ease-in quadratic for crisp eyelid snap
+                    blinkState.progress = t * t;
+                    if (t >= 1) {
+                        blinkState.phase = 'hold';
+                        blinkState.timer = 0;
+                        blinkState.progress = 1;
+                    }
+                } else if (blinkState.phase === 'hold') {
+                    blinkState.progress = 1;
+                    if (blinkState.timer >= blinkState.holdDuration) {
+                        blinkState.phase = 'opening';
+                        blinkState.timer = 0;
+                    }
+                } else if (blinkState.phase === 'opening') {
+                    const t = Math.min(1, blinkState.timer / blinkState.openDuration);
+                    // Smooth cubic ease-out for gentle eyelid opening
+                    blinkState.progress = 1 - (1 - Math.pow(1 - t, 3));
+                    if (t >= 1) {
+                        blinkState.progress = 0;
+                        blinkState.active = false;
+                        blinkState.phase = 'idle';
+                        if (blinkState.doubleBlinkPending) {
+                            blinkState.doubleBlinkPending = false;
+                            // Schedule quick second blink
+                            blinkState.nextBlinkAt = elapsed + 0.16;
+                        }
+                    }
+                }
+            }
+
+            /**
+             * Renders anatomical curved upper & lower eyelids with soft lash-line feathering.
+             */
+            function renderBlinkOverlay() {
+                const cw = blinkCanvas.width;
+                const ch = blinkCanvas.height;
+                blinkCtx.clearRect(0, 0, cw, ch);
+
+                const p = blinkState.progress;
+                if (p <= 0.002) {
+                    // Remove any optical blur when eye is fully open
+                    fgCanvas.style.filter = 'none';
+                    glCanvas.style.filter = 'none';
+                    return;
+                }
+
+                // Subtle momentary focus soften as eyelashes cross vision
+                const blurPx = (p * 4.5).toFixed(2);
+                const dimFilter = `blur(${blurPx}px) brightness(${(1 - p * 0.28).toFixed(3)})`;
+                fgCanvas.style.filter = dimFilter;
+                glCanvas.style.filter = dimFilter;
+
+                // Upper lid travels ~74% down, lower lid rises ~28% up (meeting slightly below center)
+                const meetY = ch * 0.72;
+                const upperY = -ch * 0.08 + p * (meetY + ch * 0.08);
+                const lowerY = ch * 1.08 - p * (ch * 1.08 - meetY);
+
+                // Curved arch height flattens out as lids meet
+                const arch = (1 - p) * ch * 0.11;
+                const feather = ch * (0.095 - p * 0.045);
+
+                // --- Upper Eyelid ---
+                blinkCtx.save();
+                blinkCtx.beginPath();
+                blinkCtx.moveTo(-20, -20);
+                blinkCtx.lineTo(cw + 20, -20);
+                blinkCtx.lineTo(cw + 20, upperY + arch * 0.5);
+                blinkCtx.quadraticCurveTo(cw * 0.5, upperY - arch, -20, upperY + arch * 0.5);
+                blinkCtx.closePath();
+
+                const upperGrad = blinkCtx.createLinearGradient(0, upperY - arch - feather, 0, upperY + arch + feather * 0.4);
+                upperGrad.addColorStop(0.0, 'rgba(5, 6, 8, 0.99)');
+                upperGrad.addColorStop(0.62, 'rgba(6, 7, 10, 0.96)');
+                upperGrad.addColorStop(1.0, 'rgba(8, 10, 14, 0.0)');
+
+                // Fill solid above feather, then feathered edge
+                blinkCtx.fillStyle = '#050608';
+                blinkCtx.fill();
+
+                // Soft feathered lash shadow extending below upper eyelid curve
+                blinkCtx.beginPath();
+                blinkCtx.moveTo(-20, upperY + arch * 0.5 - 4);
+                blinkCtx.quadraticCurveTo(cw * 0.5, upperY - arch - 4, cw + 20, upperY + arch * 0.5 - 4);
+                blinkCtx.lineTo(cw + 20, upperY + arch * 0.5 + feather);
+                blinkCtx.quadraticCurveTo(cw * 0.5, upperY - arch + feather, -20, upperY + arch * 0.5 + feather);
+                blinkCtx.closePath();
+                const lashTopGrad = blinkCtx.createLinearGradient(0, upperY - arch, 0, upperY + feather);
+                lashTopGrad.addColorStop(0, 'rgba(5, 6, 8, 0.96)');
+                lashTopGrad.addColorStop(0.45, 'rgba(8, 10, 14, 0.52)');
+                lashTopGrad.addColorStop(1, 'rgba(8, 10, 14, 0.0)');
+                blinkCtx.fillStyle = lashTopGrad;
+                blinkCtx.fill();
+                blinkCtx.restore();
+
+                // --- Lower Eyelid ---
+                blinkCtx.save();
+                blinkCtx.beginPath();
+                blinkCtx.moveTo(-20, ch + 20);
+                blinkCtx.lineTo(cw + 20, ch + 20);
+                blinkCtx.lineTo(cw + 20, lowerY - arch * 0.35);
+                blinkCtx.quadraticCurveTo(cw * 0.5, lowerY + arch * 0.65, -20, lowerY - arch * 0.35);
+                blinkCtx.closePath();
+                blinkCtx.fillStyle = '#050608';
+                blinkCtx.fill();
+
+                // Soft feathered edge above lower eyelid
+                blinkCtx.beginPath();
+                blinkCtx.moveTo(-20, lowerY - arch * 0.35 + 4);
+                blinkCtx.quadraticCurveTo(cw * 0.5, lowerY + arch * 0.65 + 4, cw + 20, lowerY - arch * 0.35 + 4);
+                blinkCtx.lineTo(cw + 20, lowerY - arch * 0.35 - feather * 0.85);
+                blinkCtx.quadraticCurveTo(cw * 0.5, lowerY + arch * 0.65 - feather * 0.85, -20, lowerY - arch * 0.35 - feather * 0.85);
+                blinkCtx.closePath();
+                const lashBotGrad = blinkCtx.createLinearGradient(0, lowerY + arch * 0.6, 0, lowerY - feather * 0.85);
+                lashBotGrad.addColorStop(0, 'rgba(5, 6, 8, 0.96)');
+                lashBotGrad.addColorStop(0.45, 'rgba(8, 10, 14, 0.48)');
+                lashBotGrad.addColorStop(1, 'rgba(8, 10, 14, 0.0)');
+                blinkCtx.fillStyle = lashBotGrad;
+                blinkCtx.fill();
+                blinkCtx.restore();
+
+                // Full blackout polish right at peak closure
+                if (p > 0.88) {
+                    const alpha = Math.min(1, (p - 0.88) / 0.11);
+                    blinkCtx.fillStyle = `rgba(4, 5, 7, ${alpha})`;
+                    blinkCtx.fillRect(0, 0, cw, ch);
+                }
+            }
+
+            // =================================================================
+            // LAYER 1: WEBGL GLSL SHADER (SKY, HIMALAYAS, RIDGES, CLOUD SEA)
+            // =================================================================
+            let gl, glProgram;
+            let uResolution, uTime, uParallax;
+
+            const VERT_SRC = `
+                attribute vec2 a_pos;
+                void main() {
+                    gl_Position = vec4(a_pos, 0.0, 1.0);
+                }
+            `;
+
+            const FRAG_SRC = `
+                precision highp float;
+
+                uniform vec2 u_resolution;
+                uniform float u_time;
+                uniform vec2 u_parallax;
+
+                // Hash & smooth value noise
+                float hash(vec2 p) {
+                    p = fract(p * vec2(123.34, 456.21));
+                    p += dot(p, p + 45.32);
+                    return fract(p.x * p.y);
+                }
+
+                float noise(vec2 p) {
+                    vec2 i = floor(p);
+                    vec2 f = fract(p);
+                    vec2 u = f * f * (3.0 - 2.0 * f);
+                    float a = hash(i);
+                    float b = hash(i + vec2(1.0, 0.0));
+                    float c = hash(i + vec2(0.0, 1.0));
+                    float d = hash(i + vec2(1.0, 1.0));
+                    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+                }
+
+                // Multi-octave FBM
+                float fbm(vec2 p) {
+                    float v = 0.0;
+                    float a = 0.5;
+                    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+                    for (int i = 0; i < 6; i++) {
+                        v += a * noise(p);
+                        p = rot * p * 2.02 + vec2(17.1, 31.7);
+                        a *= 0.5;
+                    }
+                    return v;
+                }
+
+                // Ridged multifractal for sharp Himalayan alpine peaks
+                float ridged(float x) {
+                    float v = 0.0;
+                    float a = 0.52;
+                    float freq = 1.0;
+                    for (int i = 0; i < 6; i++) {
+                        float n = noise(vec2(x * freq, float(i) * 7.3 + 2.1));
+                        float r = 1.0 - abs(n * 2.0 - 1.0);
+                        v += r * r * a;
+                        freq *= 2.08;
+                        a *= 0.48;
+                    }
+                    return v;
+                }
+
+                // Himalayan skyline heightfield matching the reference photo's iconic peaks
+                float himalayaHeight(float x) {
+                    float base = 0.768;
+                    float h = 0.0;
+                    // Major peaks positioned to mirror photo (left, center-left, center-right, far-right)
+                    h += 0.044 * exp(-pow((x - 0.135) / 0.055, 2.0));
+                    h += 0.032 * exp(-pow((x - 0.245) / 0.060, 2.0));
+                    h += 0.041 * exp(-pow((x - 0.415) / 0.068, 2.0));
+                    h += 0.045 * exp(-pow((x - 0.568) / 0.052, 2.0));
+                    h += 0.030 * exp(-pow((x - 0.700) / 0.055, 2.0));
+                    h += 0.042 * exp(-pow((x - 0.872) / 0.058, 2.0));
+                    h += 0.024 * exp(-pow((x - 0.965) / 0.050, 2.0));
+                    // Sharp jagged alpine ridges
+                    float crags = ridged(x * 7.5 + 1.4) * 0.058 - 0.026;
+                    float fine = ridged(x * 26.0 + 4.2) * 0.011;
+                    return base + h + crags + fine;
+                }
+
+                void main() {
+                    // uv.y = 0 at bottom, 1 at top
+                    vec2 uv = gl_FragCoord.xy / u_resolution;
+                    float aspect = u_resolution.x / max(1.0, u_resolution.y);
+
+                    // Subtle camera parallax per depth layer
+                    vec2 pSky = uv + u_parallax * 0.008;
+                    vec2 pPeak = uv + u_parallax * 0.014;
+                    vec2 pRidge1 = uv + u_parallax * 0.022;
+                    vec2 pRidge2 = uv + u_parallax * 0.030;
+                    vec2 pCloud = uv + u_parallax * 0.038;
+
+                    // =========================================================
+                    // 1. DRAMATIC MORNING ALPINE SKY & STREAKY CLOUDS
+                    // =========================================================
+                    float skyT = clamp((pSky.y - 0.72) / 0.28, 0.0, 1.0);
+                    vec3 skyBottom = vec3(0.75, 0.82, 0.88);
+                    vec3 skyMid    = vec3(0.42, 0.58, 0.74);
+                    vec3 skyTop    = vec3(0.32, 0.48, 0.66);
+                    vec3 col = mix(skyBottom, skyMid, smoothstep(0.0, 0.55, skyT));
+                    col = mix(col, skyTop, smoothstep(0.45, 1.0, skyT));
+
+                    // Perspective-projected horizontal stratocumulus cloud deck
+                    float cloudDepth = max(0.06, pSky.y - 0.69);
+                    vec2 cUv = vec2((pSky.x - 0.5) * aspect / (cloudDepth * 1.45), 0.32 / cloudDepth);
+                    cUv.x += u_time * 0.012;
+                    cUv.y -= u_time * 0.004;
+
+                    float warp = fbm(cUv * 0.75 + vec2(3.1, 1.7));
+                    float cN = fbm(cUv * vec2(1.15, 2.35) + warp * 1.15);
+                    float cDetail = fbm(cUv * vec2(3.2, 5.8) - u_time * 0.008);
+                    float cloudMask = smoothstep(0.42, 0.76, cN * 0.78 + cDetail * 0.28);
+
+                    // Warm morning sunlight on cloud undersides & bright cream tops
+                    vec3 cloudLight = vec3(0.95, 0.94, 0.92);
+                    vec3 cloudShade = vec3(0.56, 0.64, 0.73);
+                    float cLit = smoothstep(0.35, 0.78, fbm(cUv * vec2(1.2, 2.4) + vec2(-0.18, 0.14)));
+                    vec3 skyCloudCol = mix(cloudShade, cloudLight, cLit);
+
+                    // Blend clouds naturally into sky, fading gently near horizon
+                    float skyBand = smoothstep(0.71, 0.80, pSky.y);
+                    col = mix(col, skyCloudCol, cloudMask * 0.88 * skyBand);
+
+                    // =========================================================
+                    // 2. SNOW-CAPPED HIMALAYAN MOUNTAIN RANGE
+                    // =========================================================
+                    float hPeak = himalayaHeight(pPeak.x);
+                    if (pPeak.y < hPeak) {
+                        // Compute slope derivative for directional morning sunlight
+                        float eps = 0.0022;
+                        float slope = (himalayaHeight(pPeak.x + eps) - himalayaHeight(pPeak.x - eps)) / (2.0 * eps);
+
+                        // Vertical texture & rocky ribs descending from ridges
+                        float drop = hPeak - pPeak.y;
+                        float ribNoise = fbm(vec2(pPeak.x * 48.0 + slope * 0.6, pPeak.y * 28.0));
+                        float fineRock = fbm(vec2(pPeak.x * 130.0, pPeak.y * 90.0));
+
+                        // Sun from upper-left: left-facing slopes (slope > 0) catch crisp white sunlight
+                        float sunFacing = smoothstep(-0.35, 0.42, slope + (ribNoise - 0.5) * 0.55);
+
+                        vec3 snowSun    = vec3(0.96, 0.97, 0.99);
+                        vec3 snowShadow = vec3(0.54, 0.65, 0.78);
+                        vec3 rockShadow = vec3(0.33, 0.44, 0.56);
+
+                        // Exposed dark granite crags where slope is steep or ribs cut through snow
+                        float rockExpose = smoothstep(0.54, 0.76, fineRock + abs(slope) * 0.16) * smoothstep(0.005, 0.04, drop);
+                        vec3 peakCol = mix(snowShadow, snowSun, sunFacing);
+                        peakCol = mix(peakCol, rockShadow, rockExpose * 0.58);
+
+                        // Atmospheric blue haze near the base of the snow peaks
+                        float baseHaze = smoothstep(0.76, 0.69, pPeak.y);
+                        peakCol = mix(peakCol, vec3(0.68, 0.76, 0.84), baseHaze * 0.65);
+
+                        // Soft AA edge at skyline
+                        float aa = smoothstep(hPeak, hPeak - 0.0022, pPeak.y);
+                        col = mix(col, peakCol, aa);
+                    }
+
+                    // Wispy mountain clouds clinging to the base of the Himalayan peaks
+                    float peakMistBand = exp(-pow((pPeak.y - 0.735) / 0.032, 2.0));
+                    float peakMistN = fbm(vec2(pPeak.x * 6.5 - u_time * 0.009, pPeak.y * 16.0));
+                    float peakMist = smoothstep(0.36, 0.75, peakMistN) * peakMistBand;
+                    col = mix(col, vec3(0.88, 0.91, 0.94), peakMist * 0.78);
+
+                    // =========================================================
+                    // 3. LAYERED DARK EVERGREEN FOOTHILL RIDGES
+                    // =========================================================
+                    // Far foothill ridge
+                    float r1 = 0.720
+                        + 0.020 * sin(pRidge1.x * 5.2 + 0.4)
+                        + 0.015 * sin(pRidge1.x * 11.5 - 1.2)
+                        + (fbm(vec2(pRidge1.x * 12.0, 2.3)) - 0.5) * 0.036;
+                    if (pRidge1.y < r1) {
+                        float d1 = r1 - pRidge1.y;
+                        float forestTex = fbm(vec2(pRidge1.x * 85.0, pRidge1.y * 65.0));
+                        vec3 fCol1 = mix(vec3(0.24, 0.34, 0.42), vec3(0.36, 0.46, 0.55), forestTex);
+                        fCol1 = mix(fCol1, vec3(0.64, 0.72, 0.79), smoothstep(0.0, 0.10, d1) * 0.55);
+                        float aa1 = smoothstep(r1, r1 - 0.0028, pRidge1.y);
+                        col = mix(col, fCol1, aa1);
+                    }
+
+                    // Mid-dark ridge (prominent dark teal-pine flanks on left & right)
+                    float r2 = 0.692
+                        + 0.036 * exp(-pow((pRidge2.x - 0.14) / 0.18, 2.0))
+                        + 0.042 * exp(-pow((pRidge2.x - 0.93) / 0.17, 2.0))
+                        - 0.022 * exp(-pow((pRidge2.x - 0.56) / 0.22, 2.0))
+                        + (fbm(vec2(pRidge2.x * 15.0 + 4.1, 5.2)) - 0.5) * 0.038;
+                    if (pRidge2.y < r2) {
+                        float d2 = r2 - pRidge2.y;
+                        float treeGrain = fbm(vec2(pRidge2.x * 115.0, pRidge2.y * 95.0));
+                        float slope2 = fbm(vec2(pRidge2.x * 16.0, pRidge2.y * 12.0));
+                        vec3 darkPine = vec3(0.11, 0.18, 0.21);
+                        vec3 midPine  = vec3(0.19, 0.28, 0.31);
+                        vec3 fCol2 = mix(darkPine, midPine, treeGrain * 0.75 + slope2 * 0.35);
+                        // Valley mist rising over lower slopes
+                        fCol2 = mix(fCol2, vec3(0.56, 0.64, 0.70), smoothstep(0.02, 0.16, d2) * 0.68);
+                        float aa2 = smoothstep(r2, r2 - 0.003, pRidge2.y);
+                        col = mix(col, fCol2, aa2);
+                    }
+
+                    // Closer dark wooded spur on far-left & mid-right peeking above clouds
+                    float r3 = 0.648
+                        + 0.052 * exp(-pow((pRidge2.x - 0.02) / 0.12, 2.0))
+                        + 0.038 * exp(-pow((pRidge2.x - 0.88) / 0.15, 2.0))
+                        - 0.030 * exp(-pow((pRidge2.x - 0.45) / 0.28, 2.0))
+                        + (fbm(vec2(pRidge2.x * 20.0 + 9.4, 8.7)) - 0.5) * 0.028;
+                    if (pRidge2.y < r3) {
+                        float grain3 = fbm(vec2(pRidge2.x * 140.0, pRidge2.y * 110.0));
+                        vec3 fCol3 = mix(vec3(0.09, 0.16, 0.17), vec3(0.16, 0.25, 0.24), grain3);
+                        float aa3 = smoothstep(r3, r3 - 0.0035, pRidge2.y);
+                        col = mix(col, fCol3, aa3);
+                    }
+
+                    // =========================================================
+                    // 4. BILLOWING SEA OF VALLEY CLOUDS (ANIMATED DRIFT)
+                    // =========================================================
+                    // Multi-layered domain-warped billowing white mist filling y = 0.24..0.67
+                    vec2 mUv1 = vec2(pCloud.x * 2.8 - u_time * 0.016, pCloud.y * 4.2);
+                    float w1 = fbm(mUv1 + vec2(2.4, 7.1));
+                    float billow1 = fbm(mUv1 * 1.45 + vec2(w1 * 1.35, -w1 * 0.55));
+
+                    vec2 mUv2 = vec2(pCloud.x * 5.2 - u_time * 0.024, pCloud.y * 7.8);
+                    float billow2 = fbm(mUv2 + vec2(w1 * 0.9, u_time * 0.005));
+
+                    // Cloud sea upper wavy edge (thickest in valley below y = 0.62)
+                    float cloudTop = 0.625 + (billow1 - 0.5) * 0.14 + 0.035 * sin(pCloud.x * 4.5 + 0.8);
+                    float cloudDensity = smoothstep(cloudTop + 0.055, cloudTop - 0.12, pCloud.y);
+
+                    // Sculpt fluffy sunlit cloud tops and soft cool-blue underbellies
+                    float puff = billow1 * 0.65 + billow2 * 0.35;
+                    float puffShade = fbm(mUv1 * 1.45 + vec2(w1 * 1.35 - 0.14, -w1 * 0.55 + 0.18));
+
+                    vec3 mistBright = vec3(0.92, 0.94, 0.95);
+                    vec3 mistMid    = vec3(0.76, 0.81, 0.85);
+                    vec3 mistDeep   = vec3(0.55, 0.63, 0.69);
+
+                    vec3 mistCol = mix(mistDeep, mistMid, smoothstep(0.28, 0.62, puff));
+                    mistCol = mix(mistCol, mistBright, smoothstep(0.46, 0.78, puffShade * 0.7 + (1.0 - pCloud.y) * 0.45));
+
+                    // Dense white sea near bottom of valley (behind balcony railing)
+                    float deepSea = smoothstep(0.48, 0.25, pCloud.y);
+                    mistCol = mix(mistCol, vec3(0.86, 0.89, 0.91), deepSea * 0.65);
+
+                    float mistAlpha = clamp(cloudDensity * (0.68 + puff * 0.55) + deepSea * 0.55, 0.0, 0.96);
+                    col = mix(col, mistCol, mistAlpha);
+
+                    // Subtle natural photographic tone curve
+                    col = pow(max(col, vec3(0.0)), vec3(0.98));
+
+                    gl_FragColor = vec4(col, 1.0);
+                }
+            `;
+
+            function initWebGL() {
+                gl = glCanvas.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: false });
+                if (!gl) return false;
+
+                function compile(type, src) {
+                    const sh = gl.createShader(type);
+                    gl.shaderSource(sh, src);
+                    gl.compileShader(sh);
+                    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+                        console.error('Shader error:', gl.getShaderInfoLog(sh));
+                        return null;
+                    }
+                    return sh;
+                }
+
+                const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+                const fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+                if (!vs || !fs) return false;
+
+                glProgram = gl.createProgram();
+                gl.attachShader(glProgram, vs);
+                gl.attachShader(glProgram, fs);
+                gl.linkProgram(glProgram);
+                gl.useProgram(glProgram);
+
+                const buf = gl.createBuffer();
+                gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+                gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+                    -1, -1, 1, -1, -1, 1,
+                    -1, 1, 1, -1, 1, 1
+                ]), gl.STATIC_DRAW);
+
+                const posLoc = gl.getAttribLocation(glProgram, 'a_pos');
+                gl.enableVertexAttribArray(posLoc);
+                gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+                uResolution = gl.getUniformLocation(glProgram, 'u_resolution');
+                uTime = gl.getUniformLocation(glProgram, 'u_time');
+                uParallax = gl.getUniformLocation(glProgram, 'u_parallax');
+
+                return true;
+            }
+
+            // =================================================================
+            // DETERMINISTIC PRNG FOR BOTANICAL & STONE DETAILS
+            // =================================================================
+            function makeRng(seed) {
+                let s = seed % 2147483647;
+                if (s <= 0) s += 2147483646;
+                return function () {
+                    s = (s * 16807) % 2147483647;
+                    return (s - 1) / 2147483646;
+                };
+            }
+
+            // =================================================================
+            // LAYER 2: PHOTOREALISTIC PROCEDURAL HIMALAYAN PINE TREES
+            // =================================================================
+
+            /**
+             * Draws a rich, realistic cluster of radiating Himalayan pine needles
+             * with sunlit olive tips and deep shadowed pine core.
+             */
+            function drawPineNeedleTuft(ctx, x, y, radius, rng, sunlit, warmTone) {
+                const count = Math.floor(14 + rng() * 14);
+                const baseR = warmTone ? 34 : 24;
+                const baseG = warmTone ? 56 : 44;
+                const baseB = warmTone ? 20 : 18;
+
+                // Dark inner depth core
+                ctx.fillStyle = `rgba(${baseR - 10}, ${baseG - 16}, ${baseB - 6}, 0.55)`;
+                ctx.beginPath();
+                ctx.arc(x, y, radius * 0.48, 0, Math.PI * 2);
+                ctx.fill();
+
+                for (let i = 0; i < count; i++) {
+                    const ang = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.55;
+                    const len = radius * (0.55 + rng() * 0.65);
+                    const ex = x + Math.cos(ang) * len;
+                    const ey = y + Math.sin(ang) * len;
+
+                    // Upper-left facing needles catch soft morning light
+                    const lightFactor = sunlit * (0.45 + 0.55 * Math.max(0, -Math.cos(ang + 0.7)));
+                    const r = Math.min(165, Math.floor(baseR + lightFactor * (warmTone ? 58 : 42) + (rng() - 0.5) * 14));
+                    const g = Math.min(185, Math.floor(baseG + lightFactor * (warmTone ? 68 : 54) + (rng() - 0.5) * 16));
+                    const b = Math.min(115, Math.floor(baseB + lightFactor * 16 + (rng() - 0.5) * 10));
+
+                    ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${0.72 + rng() * 0.26})`;
+                    ctx.lineWidth = Math.max(1.0, radius * 0.11);
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(x + Math.cos(ang) * radius * 0.12, y + Math.sin(ang) * radius * 0.12);
+                    ctx.lineTo(ex, ey);
+                    ctx.stroke();
+                }
+            }
+
+            /**
+             * Renders a complete botanical Himalayan pine tree onto an offscreen canvas.
+             */
+            function buildPineTreeCanvas(targetCanvas, width, height, options) {
+                targetCanvas.width = width;
+                targetCanvas.height = height;
+                const ctx = targetCanvas.getContext('2d');
+                ctx.clearRect(0, 0, width, height);
+
+                const rng = makeRng(options.seed);
+                const cx = width * 0.5;
+                const topY = height * 0.06;
+                const botY = height * 0.98;
+                const treeH = botY - topY;
+                const maxSpread = width * options.spread;
+
+                // 1. Main dark rough-barked trunk with gentle natural curve
+                ctx.save();
+                ctx.lineCap = 'round';
+                for (let s = 0; s < 16; s++) {
+                    const t0 = s / 16;
+                    const t1 = (s + 1) / 16;
+                    const y0 = topY + t0 * treeH;
+                    const y1 = topY + t1 * treeH;
+                    const x0 = cx + Math.sin(t0 * 4.5 + options.seed) * width * 0.012;
+                    const x1 = cx + Math.sin(t1 * 4.5 + options.seed) * width * 0.012;
+                    ctx.strokeStyle = '#241e18';
+                    ctx.lineWidth = Math.max(1.5, (0.008 + t1 * 0.032) * width);
+                    ctx.beginPath();
+                    ctx.moveTo(x0, y0);
+                    ctx.lineTo(x1, y1);
+                    ctx.stroke();
+                }
+                ctx.restore();
+
+                // 2. Tiered organic boughs & needle foliage clusters
+                const tiers = options.tiers;
+                for (let i = 0; i < tiers; i++) {
+                    const t = i / (tiers - 1); // 0 = crown tip, 1 = broad lower boughs
+                    const y = topY + Math.pow(t, 0.92) * treeH;
+                    const profileWidth = Math.pow(Math.sin(Math.min(1, t * 1.05) * Math.PI * 0.62), 0.78) * maxSpread;
+
+                    const branches = Math.floor(2 + t * options.density * 3.5);
+                    for (let b = 0; b < branches; b++) {
+                        const side = (b % 2 === 0 ? 1 : -1) * (0.28 + rng() * 0.78);
+                        const bLen = Math.max(width * 0.04, profileWidth * (0.45 + rng() * 0.65));
+                        const endX = cx + side * bLen;
+                        const droop = (t > 0.35 ? 1 : -1) * (0.02 + rng() * 0.08) * bLen;
+                        const endY = y + droop - (1 - t) * bLen * 0.35;
+
+                        // Woody branch line
+                        if (!options.dense || rng() < 0.55) {
+                            ctx.strokeStyle = 'rgba(34, 27, 21, 0.78)';
+                            ctx.lineWidth = Math.max(1.0, (0.004 + t * 0.012) * width);
+                            ctx.beginPath();
+                            ctx.moveTo(cx, y);
+                            ctx.quadraticCurveTo(cx + side * bLen * 0.5, y + droop * 0.3, endX, endY);
+                            ctx.stroke();
+                        }
+
+                        // Cluster multiple pine needle tufts along the bough
+                        const tufts = Math.floor((options.dense ? 5 : 3) + t * 5);
+                        for (let k = 0; k < tufts; k++) {
+                            const frac = 0.25 + (k / tufts) * 0.85;
+                            const tx = cx + side * bLen * frac + (rng() - 0.5) * width * 0.045;
+                            const ty = y + (endY - y) * frac + (rng() - 0.5) * height * 0.032;
+                            const tuftRad = Math.max(8, (0.022 + rng() * 0.028 + t * 0.014) * width);
+                            const sunlit = Math.max(0.15, (1 - t * 0.45) * (0.45 + (side < 0 ? 0.4 : 0.25)) + rng() * 0.25);
+
+                            drawPineNeedleTuft(ctx, tx, ty, tuftRad, rng, sunlit, options.warmTone);
+                        }
+                    }
+                }
+
+                // Crown spire tufts at the very top
+                for (let c = 0; c < 10; c++) {
+                    const ty = topY + (c / 10) * height * 0.14;
+                    const tx = cx + (rng() - 0.5) * width * 0.06;
+                    drawPineNeedleTuft(ctx, tx, ty, width * (0.022 + rng() * 0.016), rng, 0.85, options.warmTone);
+                }
+            }
+
+            /**
+             * Builds the small round broadleaf tree peeking up on the far lower-left.
+             */
+            function buildSmallTreeCanvas(targetCanvas, width, height) {
+                targetCanvas.width = width;
+                targetCanvas.height = height;
+                const ctx = targetCanvas.getContext('2d');
+                ctx.clearRect(0, 0, width, height);
+
+                const rng = makeRng(4412);
+                const cx = width * 0.5;
+
+                // Thin dark trunk
+                ctx.strokeStyle = '#2d2620';
+                ctx.lineWidth = Math.max(2, width * 0.045);
+                ctx.beginPath();
+                ctx.moveTo(cx, height);
+                ctx.lineTo(cx, height * 0.48);
+                ctx.stroke();
+
+                // Rounded leafy canopy
+                for (let i = 0; i < 65; i++) {
+                    const ang = rng() * Math.PI * 2;
+                    const rad = Math.sqrt(rng()) * width * 0.36;
+                    const lx = cx + Math.cos(ang) * rad;
+                    const ly = height * 0.42 + Math.sin(ang) * rad * 0.92;
+                    const shade = 0.3 + 0.7 * Math.max(0, -(ly - height * 0.42) / (width * 0.38) + 0.3);
+                    const r = Math.floor(30 + shade * 42 + rng() * 14);
+                    const g = Math.floor(46 + shade * 50 + rng() * 14);
+                    const b = Math.floor(24 + shade * 18 + rng() * 10);
+                    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.88)`;
+                    ctx.beginPath();
+                    ctx.arc(lx, ly, width * (0.055 + rng() * 0.06), 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // =================================================================
+            // LAYER 3: ARCHITECTURE (STONE BALCONY, RAILING, FRENCH DOORS, FLOOR)
+            // =================================================================
+            function buildArchitectureCanvas(width, height) {
+                archCanvas.width = width;
+                archCanvas.height = height;
+                const ctx = archCanvas.getContext('2d');
+                ctx.clearRect(0, 0, width, height);
+
+                const rng = makeRng(9021);
+
+                // Key perspective coordinates matching the photo
+                const railTopY = height * 0.525;
+                const railMidY = height * 0.630;
+                const balconyEdgeY = height * 0.736;
+                const thresholdY = height * 0.816;
+
+                // -------------------------------------------------------------
+                // A. BLACK MINIMALIST METAL BALCONY RAILING
+                // -------------------------------------------------------------
+                ctx.save();
+                const barH = Math.max(3, height * 0.0055);
+                const postW = Math.max(3, width * 0.0048);
+
+                // Vertical posts
+                const postXs = [0.038, 0.278, 0.514, 0.752, 0.992];
+                postXs.forEach((px) => {
+                    const x = width * px;
+                    const pGrad = ctx.createLinearGradient(x - postW, 0, x + postW, 0);
+                    pGrad.addColorStop(0, '#0e1013');
+                    pGrad.addColorStop(0.35, '#2b3036');
+                    pGrad.addColorStop(1, '#090b0d');
+                    ctx.fillStyle = pGrad;
+                    ctx.fillRect(x - postW * 0.5, railTopY, postW, balconyEdgeY - railTopY);
+                });
+
+                // Horizontal rails (top, mid, bottom)
+                [railTopY, railMidY, balconyEdgeY - barH * 0.7].forEach((ry, idx) => {
+                    const h = idx === 0 ? barH * 1.25 : barH;
+                    const rGrad = ctx.createLinearGradient(0, ry, 0, ry + h);
+                    rGrad.addColorStop(0, '#3a4047');
+                    rGrad.addColorStop(0.28, '#16191d');
+                    rGrad.addColorStop(1, '#08090b');
+                    ctx.fillStyle = rGrad;
+                    ctx.fillRect(0, ry, width, h);
+                });
+                ctx.restore();
+
+                // -------------------------------------------------------------
+                // B. WEATHERED TRAVERTINE STONE BALCONY FLOOR (PERSPECTIVE)
+                // -------------------------------------------------------------
+                ctx.save();
+                const stoneGrad = ctx.createLinearGradient(0, balconyEdgeY, 0, thresholdY);
+                stoneGrad.addColorStop(0, '#7e6958');
+                stoneGrad.addColorStop(0.25, '#a8937f');
+                stoneGrad.addColorStop(0.75, '#bfa993');
+                stoneGrad.addColorStop(1, '#9d8977');
+                ctx.fillStyle = stoneGrad;
+                ctx.fillRect(0, balconyEdgeY, width, thresholdY - balconyEdgeY);
+
+                // Perspective stone tile grid
+                const vpX = width * 0.5;
+                const vpY = height * 0.44;
+                const numCols = 9;
+
+                // Subtle individual tile color variation & natural grain
+                for (let row = 0; row < 2; row++) {
+                    const y0 = row === 0 ? balconyEdgeY : balconyEdgeY + (thresholdY - balconyEdgeY) * 0.56;
+                    const y1 = row === 0 ? balconyEdgeY + (thresholdY - balconyEdgeY) * 0.56 : thresholdY;
+
+                    for (let col = -1; col <= numCols; col++) {
+                        const baseFrac0 = col / numCols;
+                        const baseFrac1 = (col + 1) / numCols;
+
+                        // Project from vanishing point
+                        const x0Top = vpX + (baseFrac0 - 0.5) * width * 1.15 * ((y0 - vpY) / (balconyEdgeY - vpY));
+                        const x1Top = vpX + (baseFrac1 - 0.5) * width * 1.15 * ((y0 - vpY) / (balconyEdgeY - vpY));
+                        const x0Bot = vpX + (baseFrac0 - 0.5) * width * 1.15 * ((y1 - vpY) / (balconyEdgeY - vpY));
+                        const x1Bot = vpX + (baseFrac1 - 0.5) * width * 1.15 * ((y1 - vpY) / (balconyEdgeY - vpY));
+
+                        const tint = (rng() - 0.5) * 26;
+                        const r = Math.min(235, Math.max(95, 174 + tint));
+                        const g = Math.min(220, Math.max(85, 155 + tint * 0.9));
+                        const b = Math.min(205, Math.max(72, 136 + tint * 0.8));
+
+                        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.55)`;
+                        ctx.beginPath();
+                        ctx.moveTo(x0Top, y0);
+                        ctx.lineTo(x1Top, y0);
+                        ctx.lineTo(x1Bot, y1);
+                        ctx.lineTo(x0Bot, y1);
+                        ctx.closePath();
+                        ctx.fill();
+
+                        // Grout lines
+                        ctx.strokeStyle = 'rgba(48, 38, 30, 0.48)';
+                        ctx.lineWidth = Math.max(1.2, width * 0.0018);
+                        ctx.stroke();
+                    }
+                }
+
+                // Soft stone speckle texture
+                for (let i = 0; i < 2400; i++) {
+                    const sx = rng() * width;
+                    const sy = balconyEdgeY + rng() * (thresholdY - balconyEdgeY);
+                    const bright = rng() > 0.5 ? 255 : 40;
+                    ctx.fillStyle = `rgba(${bright}, ${bright - 10}, ${bright - 20}, ${rng() * 0.08})`;
+                    ctx.fillRect(sx, sy, 2, 1.5);
+                }
+
+                // Shadow cast by railing onto stone edge
+                const railShadow = ctx.createLinearGradient(0, balconyEdgeY, 0, balconyEdgeY + height * 0.02);
+                railShadow.addColorStop(0, 'rgba(18, 14, 12, 0.55)');
+                railShadow.addColorStop(1, 'rgba(18, 14, 12, 0.0)');
+                ctx.fillStyle = railShadow;
+                ctx.fillRect(0, balconyEdgeY, width, height * 0.02);
+                ctx.restore();
+
+                // -------------------------------------------------------------
+                // C. ALUMINUM THRESHOLD & WARM INDOOR WOOD FLOOR
+                // -------------------------------------------------------------
+                ctx.save();
+                // Door threshold sill
+                const sillH = height * 0.015;
+                const sillGrad = ctx.createLinearGradient(0, thresholdY - sillH * 0.4, 0, thresholdY + sillH);
+                sillGrad.addColorStop(0, '#5a5652');
+                sillGrad.addColorStop(0.35, '#d6cfc7');
+                sillGrad.addColorStop(0.65, '#8a827a');
+                sillGrad.addColorStop(1, '#3b332c');
+                ctx.fillStyle = sillGrad;
+                ctx.fillRect(0, thresholdY - sillH * 0.4, width, sillH * 1.4);
+
+                // Warm indoor hardwood floor
+                const floorTopY = thresholdY + sillH;
+                const floorGrad = ctx.createLinearGradient(0, floorTopY, 0, height);
+                floorGrad.addColorStop(0, '#b99375');
+                floorGrad.addColorStop(0.32, '#9f785c');
+                floorGrad.addColorStop(0.75, '#785842');
+                floorGrad.addColorStop(1, '#4c3627');
+                ctx.fillStyle = floorGrad;
+                ctx.fillRect(0, floorTopY, width, height - floorTopY);
+
+                // Soft daylight sheen from the open doorway on the wood floor
+                const lightPool = ctx.createRadialGradient(
+                    width * 0.5, floorTopY + height * 0.02, width * 0.04,
+                    width * 0.5, floorTopY + height * 0.06, width * 0.34
+                );
+                lightPool.addColorStop(0, 'rgba(255, 240, 224, 0.34)');
+                lightPool.addColorStop(0.6, 'rgba(245, 222, 200, 0.14)');
+                lightPool.addColorStop(1, 'rgba(245, 222, 200, 0.0)');
+                ctx.fillStyle = lightPool;
+                ctx.fillRect(0, floorTopY, width, height - floorTopY);
+
+                // Horizontal wood plank seams
+                const plankYs = [0.838, 0.862, 0.892, 0.928, 0.968];
+                plankYs.forEach((py) => {
+                    const y = height * py;
+                    ctx.strokeStyle = 'rgba(42, 28, 18, 0.32)';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(width, y);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(255, 232, 210, 0.14)';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(0, y + 1.5);
+                    ctx.lineTo(width, y + 1.5);
+                    ctx.stroke();
+                });
+                ctx.restore();
+
+                // -------------------------------------------------------------
+                // D. SUBTLE GLASS SIDELIGHT REFLECTION (LEFT & RIGHT OF DOORS)
+                // -------------------------------------------------------------
+                function drawGlassSheen(x, y, w, h, alpha) {
+                    ctx.save();
+                    const g = ctx.createLinearGradient(x, y, x + w, y + h * 0.8);
+                    g.addColorStop(0.0, `rgba(215, 232, 248, ${alpha * 0.6})`);
+                    g.addColorStop(0.35, `rgba(255, 255, 255, ${alpha})`);
+                    g.addColorStop(0.55, `rgba(180, 205, 225, ${alpha * 0.2})`);
+                    g.addColorStop(1.0, `rgba(220, 235, 248, ${alpha * 0.45})`);
+                    ctx.fillStyle = g;
+                    ctx.fillRect(x, y, w, h);
+                    ctx.restore();
+                }
+                drawGlassSheen(0, 0, width * 0.265, thresholdY, 0.055);
+                drawGlassSheen(width * 0.735, 0, width * 0.265, thresholdY, 0.055);
+
+                // -------------------------------------------------------------
+                // E. OPEN DOUBLE FRENCH DOORS (PERSPECTIVE WOOD & DARK METAL)
+                // -------------------------------------------------------------
+                function drawOpenFrenchDoor(isLeft) {
+                    ctx.save();
+                    const sign = isLeft ? 1 : -1;
+
+                    // Near edge (swung inward into room) vs Far edge (hinged near threshold)
+                    const xNear = isLeft ? width * 0.264 : width * 0.736;
+                    const xFar  = isLeft ? width * 0.312 : width * 0.688;
+                    const stileNearW = width * 0.024;
+                    const stileFarW  = width * 0.015;
+
+                    const botNearY = height * 0.878;
+                    const botFarY  = height * 0.742;
+
+                    // 1. Soft floor shadow cast by the open door
+                    ctx.fillStyle = 'rgba(22, 14, 10, 0.36)';
+                    ctx.beginPath();
+                    ctx.moveTo(xNear - sign * stileNearW * 0.5, botNearY);
+                    ctx.lineTo(xFar + sign * stileFarW, botFarY + height * 0.07);
+                    ctx.lineTo(xFar + sign * stileFarW * 2.2, botFarY + height * 0.085);
+                    ctx.lineTo(xNear + sign * stileNearW * 1.4, botNearY + height * 0.015);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // 2. Semi-transparent glass pane inside the open door leaf
+                    ctx.beginPath();
+                    ctx.moveTo(xNear + sign * stileNearW * 0.4, 0);
+                    ctx.lineTo(xFar - sign * stileFarW * 0.4, 0);
+                    ctx.lineTo(xFar - sign * stileFarW * 0.4, botFarY);
+                    ctx.lineTo(xNear + sign * stileNearW * 0.4, botNearY - height * 0.045);
+                    ctx.closePath();
+
+                    const paneGrad = ctx.createLinearGradient(xNear, 0, xFar, height * 0.8);
+                    paneGrad.addColorStop(0, 'rgba(220, 236, 252, 0.14)');
+                    paneGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.06)');
+                    paneGrad.addColorStop(0.75, 'rgba(180, 210, 232, 0.12)');
+                    paneGrad.addColorStop(1, 'rgba(230, 215, 198, 0.16)');
+                    ctx.fillStyle = paneGrad;
+                    ctx.fill();
+
+                    // 3. Warm wooden angled bottom rail (distinctive perspective bevel in photo!)
+                    ctx.beginPath();
+                    ctx.moveTo(xNear + sign * stileNearW * 0.35, botNearY);
+                    ctx.lineTo(xFar + sign * stileFarW * 0.2, botFarY + height * 0.032);
+                    ctx.lineTo(xFar + sign * stileFarW * 0.2, botFarY - height * 0.028);
+                    ctx.lineTo(xNear + sign * stileNearW * 0.35, botNearY - height * 0.062);
+                    ctx.closePath();
+
+                    const woodRailGrad = ctx.createLinearGradient(xNear, botNearY, xFar, botFarY);
+                    woodRailGrad.addColorStop(0, '#8d5d3e');
+                    woodRailGrad.addColorStop(0.5, '#b67d56');
+                    woodRailGrad.addColorStop(1, '#7a4d32');
+                    ctx.fillStyle = woodRailGrad;
+                    ctx.fill();
+
+                    // Dark lower trim edge of bottom rail
+                    ctx.strokeStyle = '#241812';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(xNear + sign * stileNearW * 0.35, botNearY);
+                    ctx.lineTo(xFar + sign * stileFarW * 0.2, botFarY + height * 0.032);
+                    ctx.stroke();
+
+                    // 4. Far vertical stile (at threshold hinge side)
+                    const farGrad = ctx.createLinearGradient(xFar - stileFarW, 0, xFar + stileFarW, 0);
+                    farGrad.addColorStop(0, isLeft ? '#6d442b' : '#1b1614');
+                    farGrad.addColorStop(0.45, '#2b201b');
+                    farGrad.addColorStop(1, isLeft ? '#181412' : '#6d442b');
+                    ctx.fillStyle = farGrad;
+                    ctx.fillRect(xFar - stileFarW * 0.5, 0, stileFarW, botFarY + height * 0.034);
+
+                    // Warm sunlit inner wood bevel along the far stile
+                    ctx.fillStyle = '#996444';
+                    ctx.fillRect(
+                        isLeft ? xFar - stileFarW * 0.5 : xFar + stileFarW * 0.25,
+                        0,
+                        stileFarW * 0.26,
+                        botFarY + height * 0.015
+                    );
+
+                    // 5. Near vertical stile (thick dark mahogany/charcoal edge closest to viewer)
+                    const nearGrad = ctx.createLinearGradient(xNear - stileNearW * 0.5, 0, xNear + stileNearW * 0.5, 0);
+                    nearGrad.addColorStop(0, '#141110');
+                    nearGrad.addColorStop(0.35, '#251e1b');
+                    nearGrad.addColorStop(0.78, '#171311');
+                    nearGrad.addColorStop(1, '#4a3123');
+                    ctx.fillStyle = nearGrad;
+                    ctx.fillRect(xNear - stileNearW * 0.5, 0, stileNearW, botNearY + 2);
+
+                    // Subtle metallic specular edge on outer stile
+                    ctx.fillStyle = 'rgba(255, 240, 225, 0.14)';
+                    ctx.fillRect(
+                        isLeft ? xNear + stileNearW * 0.36 : xNear - stileNearW * 0.48,
+                        0,
+                        Math.max(1.5, width * 0.0022),
+                        botNearY
+                    );
+
+                    // 6. Sleek black rectangular pull handles (at mid-door height)
+                    const handleY = height * 0.335;
+                    const handleH = height * 0.105;
+                    const handleW = width * 0.014;
+                    const hx = isLeft ? xNear + stileNearW * 0.42 : xNear - stileNearW * 0.42 - handleW;
+
+                    ctx.strokeStyle = '#141517';
+                    ctx.lineWidth = Math.max(2.5, width * 0.0032);
+                    ctx.lineJoin = 'round';
+                    ctx.strokeRect(hx, handleY, handleW, handleH);
+
+                    // Secondary outer handle visible through glass
+                    const hx2 = isLeft ? xNear - stileNearW * 0.42 - handleW * 0.85 : xNear + stileNearW * 0.42;
+                    ctx.strokeStyle = 'rgba(20, 21, 23, 0.72)';
+                    ctx.lineWidth = Math.max(2, width * 0.0026);
+                    ctx.strokeRect(hx2, handleY + 2, handleW * 0.85, handleH - 4);
+
+                    // Small dark hinge hardware near top
+                    ctx.fillStyle = '#18181a';
+                    ctx.fillRect(
+                        isLeft ? xNear + stileNearW * 0.35 : xNear - stileNearW * 0.75,
+                        height * 0.128,
+                        width * 0.012,
+                        height * 0.010
+                    );
+
+                    ctx.restore();
+                }
+
+                drawOpenFrenchDoor(true);
+                drawOpenFrenchDoor(false);
+            }
+
+            // =================================================================
+            // LAYER 4: SHALLOW-DEPTH-OF-FIELD INDOOR FOREGROUND (COFFEE TABLE,
+            //          SPEAKER, PINECONE, SOFA SILHOUETTE)
+            // =================================================================
+            function buildBlurredForegroundCanvas(width, height) {
+                blurFgCanvas.width = width;
+                blurFgCanvas.height = height;
+                const ctx = blurFgCanvas.getContext('2d');
+                ctx.clearRect(0, 0, width, height);
+
+                // Apply realistic camera optical bokeh blur (lens focused on mountains!)
+                const blurRadius = Math.max(3.5, Math.min(8, width * 0.0055));
+                ctx.save();
+                ctx.filter = `blur(${blurRadius}px)`;
+
+                // 1. Dark textured stone/glass coffee table in lower center
+                const tblTopY = height * 0.878;
+                const tblBotY = height * 0.962;
+                ctx.beginPath();
+                ctx.moveTo(width * 0.085, tblTopY);
+                ctx.lineTo(width * 0.755, tblTopY);
+                ctx.lineTo(width * 0.795, tblBotY);
+                ctx.lineTo(width * 0.030, tblBotY);
+                ctx.closePath();
+
+                const tblGrad = ctx.createLinearGradient(0, tblTopY, 0, tblBotY);
+                tblGrad.addColorStop(0, '#5a595c');
+                tblGrad.addColorStop(0.35, '#727175');
+                tblGrad.addColorStop(0.72, '#535256');
+                tblGrad.addColorStop(1, '#39383b');
+                ctx.fillStyle = tblGrad;
+                ctx.fill();
+
+                // Soft sky reflection on tabletop
+                const reflGrad = ctx.createLinearGradient(width * 0.15, tblTopY, width * 0.72, tblBotY);
+                reflGrad.addColorStop(0, 'rgba(210, 222, 235, 0.14)');
+                reflGrad.addColorStop(0.5, 'rgba(230, 238, 245, 0.26)');
+                reflGrad.addColorStop(1, 'rgba(200, 212, 224, 0.10)');
+                ctx.fillStyle = reflGrad;
+                ctx.fill();
+
+                // 2. Small dark matte speaker / box on coffee table (left-center)
+                const spX = width * 0.324;
+                const spY = height * 0.868;
+                const spW = width * 0.092;
+                const spH = height * 0.072;
+
+                // Soft shadow & reflection below speaker
+                ctx.fillStyle = 'rgba(15, 14, 16, 0.45)';
+                ctx.fillRect(spX + 2, spY + spH - 4, spW - 4, spH * 0.25);
+
+                // Speaker body
+                const spGrad = ctx.createLinearGradient(spX, spY, spX, spY + spH);
+                spGrad.addColorStop(0, '#464548');
+                spGrad.addColorStop(0.22, '#242326');
+                spGrad.addColorStop(1, '#141316');
+                ctx.fillStyle = spGrad;
+                ctx.beginPath();
+                ctx.roundRect(spX, spY + spH * 0.14, spW, spH * 0.86, 8);
+                ctx.fill();
+
+                // Top handle/rim highlight on speaker
+                ctx.strokeStyle = '#6c6a6d';
+                ctx.lineWidth = Math.max(3, width * 0.004);
+                ctx.beginPath();
+                ctx.roundRect(spX + spW * 0.16, spY + spH * 0.04, spW * 0.68, spH * 0.16, 4);
+                ctx.stroke();
+
+                // 3. Dark textured pinecone resting to the right of the speaker
+                const pcX = width * 0.464;
+                const pcY = height * 0.908;
+                const pcRx = width * 0.028;
+                const pcRy = height * 0.036;
+
+                ctx.fillStyle = 'rgba(14, 12, 12, 0.42)';
+                ctx.beginPath();
+                ctx.ellipse(pcX, pcY + pcRy * 0.85, pcRx * 1.05, pcRy * 0.35, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#1f1b1a';
+                ctx.beginPath();
+                ctx.ellipse(pcX, pcY, pcRx, pcRy, 0.18, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Pinecone scale bumps
+                for (let k = 0; k < 12; k++) {
+                    const ang = (k / 12) * Math.PI * 2;
+                    ctx.fillStyle = k % 2 === 0 ? '#2f2927' : '#181414';
+                    ctx.beginPath();
+                    ctx.arc(pcX + Math.cos(ang) * pcRx * 0.72, pcY + Math.sin(ang) * pcRy * 0.75, pcRx * 0.28, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // 4. Dark wood side-table / chair frame on the far bottom-right
+                const chairX = width * 0.896;
+                const chairY = height * 0.802;
+                ctx.fillStyle = '#2c2725';
+                ctx.fillRect(chairX, chairY, width - chairX + 20, height * 0.032);
+                ctx.fillRect(chairX + width * 0.008, chairY, width * 0.036, height - chairY + 20);
+
+                // 5. Dark woven sofa backrest & cushions along the very bottom edge
+                const sofaGrad = ctx.createLinearGradient(0, height * 0.935, 0, height);
+                sofaGrad.addColorStop(0, '#363332');
+                sofaGrad.addColorStop(0.45, '#252222');
+                sofaGrad.addColorStop(1, '#181616');
+                ctx.fillStyle = sofaGrad;
+                ctx.beginPath();
+                ctx.moveTo(-20, height);
+                ctx.lineTo(-20, height * 0.942);
+                ctx.quadraticCurveTo(width * 0.16, height * 0.922, width * 0.30, height * 0.936);
+                ctx.lineTo(width * 0.30, height * 0.954);
+                ctx.lineTo(width * 0.45, height * 0.954);
+                ctx.quadraticCurveTo(width * 0.68, height * 0.945, width * 0.88, height * 0.930);
+                ctx.lineTo(width + 20, height * 0.968);
+                ctx.lineTo(width + 20, height + 20);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            // =================================================================
+            // FOREGROUND DRIFTING MIST PUFFS (WEAVING AROUND PINE TREES)
+            // =================================================================
+            const mistPuffs = [];
+            function initMistPuffs() {
+                mistPuffs.length = 0;
+                const rng = makeRng(7731);
+                for (let i = 0; i < 18; i++) {
+                    mistPuffs.push({
+                        x: rng() * 1.4 - 0.2,
+                        y: 0.40 + rng() * 0.32,
+                        rx: 0.12 + rng() * 0.18,
+                        ry: 0.045 + rng() * 0.065,
+                        speed: 0.0022 + rng() * 0.0042,
+                        alpha: 0.08 + rng() * 0.14
+                    });
+                }
+            }
+
+            // =================================================================
+            // RESIZE & REBUILD OFFSCREEN CACHES
+            // =================================================================
+            function handleResize() {
+                W = window.innerWidth;
+                H = window.innerHeight;
+                DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+                const rw = Math.floor(W * DPR);
+                const rh = Math.floor(H * DPR);
+
+                glCanvas.width = rw;
+                glCanvas.height = rh;
+                if (gl) gl.viewport(0, 0, rw, rh);
+
+                fgCanvas.width = rw;
+                fgCanvas.height = rh;
+                blinkCanvas.width = rw;
+                blinkCanvas.height = rh;
+
+                // Rebuild crisp offscreen botanical & architectural layers at current size
+                const treeW = Math.floor(rw * 0.44);
+                const treeH = Math.floor(rh * 0.56);
+
+                buildPineTreeCanvas(treeLeftCanvas, treeW, treeH, {
+                    seed: 1084,
+                    tiers: 26,
+                    spread: 0.46,
+                    density: 1.0,
+                    dense: false,
+                    warmTone: false
+                });
+
+                buildPineTreeCanvas(treeRightCanvas, Math.floor(rw * 0.46), Math.floor(rh * 0.50), {
+                    seed: 2297,
+                    tiers: 28,
+                    spread: 0.48,
+                    density: 1.35,
+                    dense: true,
+                    warmTone: true
+                });
+
+                buildSmallTreeCanvas(treeSmallCanvas, Math.floor(rw * 0.10), Math.floor(rh * 0.12));
+
+                buildArchitectureCanvas(rw, rh);
+                buildBlurredForegroundCanvas(rw, rh);
+            }
+
+            // =================================================================
+            // MAIN COMPOSITING & ANIMATION LOOP
+            // =================================================================
+            let lastTime = performance.now();
+            const startTime = lastTime;
+
+            function renderFrame(now) {
+                requestAnimationFrame(renderFrame);
+
+                const dt = Math.min(0.05, (now - lastTime) * 0.001);
+                const elapsed = (now - startTime) * 0.001;
+                lastTime = now;
+
+                // Smooth parallax interpolation + subtle organic first-person breathing
+                const breathX = Math.sin(elapsed * 0.42) * 0.08;
+                const breathY = Math.sin(elapsed * 0.78) * 0.10;
+                mouseX += (targetMouseX + breathX - mouseX) * Math.min(1, dt * 3.5);
+                mouseY += (targetMouseY + breathY - mouseY) * Math.min(1, dt * 3.5);
+
+                // 1. Render WebGL GLSL Backdrop (Sky, Snow Peaks, Foothills, Sea of Clouds)
+                if (gl && glProgram) {
+                    gl.uniform2f(uResolution, glCanvas.width, glCanvas.height);
+                    gl.uniform1f(uTime, elapsed);
+                    gl.uniform2f(uParallax, mouseX, mouseY);
+                    gl.drawArrays(gl.TRIANGLES, 0, 6);
+                }
+
+                // 2. Composite Foreground Layers onto 2D Canvas
+                const cw = fgCanvas.width;
+                const ch = fgCanvas.height;
+                fgCtx.clearRect(0, 0, cw, ch);
+
+                // Subtle wind sway for pine trees
+                const swayL = Math.sin(elapsed * 0.85) * 0.007 + Math.sin(elapsed * 1.9) * 0.003;
+                const swayR = Math.sin(elapsed * 0.72 + 1.4) * 0.006 + Math.sin(elapsed * 1.65) * 0.0025;
+
+                // Tree parallax shift
+                const treePx = mouseX * cw * 0.011;
+                const treePy = mouseY * ch * 0.008;
+
+                // Small far-left tree
+                fgCtx.drawImage(
+                    treeSmallCanvas,
+                    cw * 0.102 + treePx * 0.85,
+                    ch * 0.625 + treePy * 0.85
+                );
+
+                // Left-center Himalayan pine tree (with gentle wind sway around base)
+                fgCtx.save();
+                const lx = cw * 0.305 + treePx;
+                const ly = ch * 0.785 + treePy;
+                fgCtx.translate(lx, ly);
+                fgCtx.rotate(swayL);
+                fgCtx.drawImage(treeLeftCanvas, -treeLeftCanvas.width * 0.5, -treeLeftCanvas.height * 0.94);
+                fgCtx.restore();
+
+                // Right-center lush Himalayan pine tree
+                fgCtx.save();
+                const rx = cw * 0.725 + treePx;
+                const ry = ch * 0.790 + treePy;
+                fgCtx.translate(rx, ry);
+                fgCtx.rotate(swayR);
+                fgCtx.drawImage(treeRightCanvas, -treeRightCanvas.width * 0.5, -treeRightCanvas.height * 0.94);
+                fgCtx.restore();
+
+                // Soft drifting valley mist tendrils weaving in front of lower pine boughs
+                fgCtx.save();
+                for (let i = 0; i < mistPuffs.length; i++) {
+                    const m = mistPuffs[i];
+                    m.x += m.speed * dt;
+                    if (m.x > 1.35) m.x = -0.35;
+
+                    const mx = m.x * cw + treePx * 1.1;
+                    const my = m.y * ch + treePy * 1.1;
+                    const mrx = m.rx * cw;
+                    const mry = m.ry * ch;
+
+                    const grad = fgCtx.createRadialGradient(mx, my, 0, mx, my, mrx);
+                    grad.addColorStop(0, `rgba(232, 238, 244, ${m.alpha})`);
+                    grad.addColorStop(0.55, `rgba(218, 228, 236, ${m.alpha * 0.45})`);
+                    grad.addColorStop(1, 'rgba(218, 228, 236, 0)');
+
+                    fgCtx.save();
+                    fgCtx.translate(mx, my);
+                    fgCtx.scale(1, mry / mrx);
+                    fgCtx.fillStyle = grad;
+                    fgCtx.beginPath();
+                    fgCtx.arc(0, 0, mrx, 0, Math.PI * 2);
+                    fgCtx.fill();
+                    fgCtx.restore();
+                }
+                fgCtx.restore();
+
+                // 3. Architecture (Railing, Stone Balcony, Open French Doors, Wood Floor)
+                const archPx = mouseX * cw * 0.005;
+                const archPy = mouseY * ch * 0.004;
+                fgCtx.drawImage(archCanvas, archPx, archPy);
+
+                // 4. Shallow-DOF Indoor Foreground (Coffee Table, Speaker, Pinecone, Sofa)
+                const fgPx = mouseX * cw * 0.014;
+                const fgPy = mouseY * ch * 0.010;
+                fgCtx.drawImage(blurFgCanvas, fgPx, fgPy);
+
+                // 5. Update & Render Natural Human Eye-Blink
+                updateBlink(dt, elapsed);
+                renderBlinkOverlay();
+            }
+
+            // =================================================================
+            // INPUT & LIFECYCLE EVENTS
+            // =================================================================
+            function bindEvents() {
+                window.addEventListener('resize', handleResize);
+
+                window.addEventListener('pointermove', (e) => {
+                    targetMouseX = (e.clientX / Math.max(1, W) - 0.5) * 2.0;
+                    targetMouseY = (e.clientY / Math.max(1, H) - 0.5) * 2.0;
+                });
+
+                // Clicking/tapping or pressing Space also lets the viewer blink on demand
+                window.addEventListener('pointerdown', () => {
+                    triggerBlink(false);
+                });
+
+                window.addEventListener('keydown', (e) => {
+                    if (e.code === 'Space') {
+                        e.preventDefault();
+                        triggerBlink(false);
+                    }
+                });
+            }
+
+            function startApp() {
+                try {
+                    initWebGL();
+                    initMistPuffs();
+                    handleResize();
+                    bindEvents();
+                    requestAnimationFrame(renderFrame);
+                } catch (err) {
+                    console.error('Error initializing Himalayan balcony view:', err);
+                }
+            }
+
+            if (document.readyState === 'complete') {
+                startApp();
+            } else {
+                window.addEventListener('load', startApp);
+            }
+        })();
+    </script>
+</body>
+</html>

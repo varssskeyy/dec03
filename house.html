@@ -1,0 +1,2188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Meteor Impact Sequence — Service Rd, Dasanaickenpatty</title>
+
+  <!-- Tailwind CSS for minimalist UI -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #050507;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Viewport wrapper that receives kinetic screen shake */
+    #stage-viewport {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      transform-origin: center center;
+      will-change: transform;
+    }
+
+    /* Map layers stack */
+    .map-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: opacity, transform;
+    }
+
+    /* Deep space opaque backdrop for Stage 0 (Space -> Earth) */
+    #space-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 11;
+      background: radial-gradient(circle at 65% 65%, #070d1f 0%, #02040a 52%, #000000 100%);
+      transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+      will-change: opacity;
+    }
+
+    /* Overscan cropping for Preview Mode iframes so top-left address cards & bottom chrome are completely hidden */
+    .iframe-overscan {
+      position: absolute;
+      top: -96px;
+      left: -24px;
+      width: calc(100% + 48px);
+      height: calc(100% + 156px);
+      border: 0;
+      display: block;
+    }
+
+    /* Hide any residual Google JS API links/attribution when pure cinematic mode is active */
+    .gm-style-cc,
+    .gmnoprint,
+    .gm-svpc,
+    a[href^="https://maps.google.com/maps"] {
+      display: none !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
+    /* Transparent WebGL Canvas layered directly above maps */
+    #webgl-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 15;
+      pointer-events: auto;
+    }
+
+    /* Atmospheric orange sky glow & blinding impact flash overlays */
+    #sky-glow-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 12;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at 65% 22%, rgba(255, 130, 40, 0.45), rgba(255, 70, 15, 0.14) 45%, transparent 75%);
+      mix-blend-mode: screen;
+      will-change: opacity;
+    }
+
+    #impact-flash-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at 42% 72%, rgba(255, 255, 245, 1) 0%, rgba(255, 200, 110, 0.92) 32%, rgba(255, 100, 20, 0.55) 68%, rgba(255, 60, 0, 0) 100%);
+      will-change: opacity;
+    }
+
+    /* Atmospheric entry flash between Stage 0 (Space) and Stage 1 (Satellite) */
+    #entry-flash-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 19;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at 58% 60%, rgba(255, 252, 240, 0.98) 0%, rgba(255, 170, 80, 0.82) 36%, rgba(120, 190, 255, 0.35) 72%, rgba(0, 0, 0, 0) 100%);
+      will-change: opacity;
+    }
+
+    /* Smooth UI transitions */
+    .ui-fade {
+      transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+  </style>
+</head>
+<body class="bg-black text-white antialiased">
+
+  <!-- =================================================================== -->
+  <!-- MAIN CINEMATIC STAGE (MAPS + TRANSPARENT 3D METEOR CANVAS)          -->
+  <!-- =================================================================== -->
+  <div id="stage-viewport">
+
+    <!-- LAYER 0: DEEP SPACE BACKDROP (Stage 0 — Space to Earth) -->
+    <div id="space-layer" class="opacity-100"></div>
+
+    <!-- LAYER 1: SATELLITE MAP (Stage 1 — Pure Satellite, Zero Locations/Text) -->
+    <div id="satellite-layer" class="map-layer z-10 opacity-0 pointer-events-none">
+      <!-- Zero-Key Pure Satellite Tile Grid (lyrs=s — 100% label-free & pin-free) -->
+      <div
+        id="sat-preview-frame"
+        aria-label="Label-Free Satellite Target View"
+        class="absolute inset-0 w-full h-full overflow-hidden bg-neutral-950"
+      ></div>
+
+      <!-- Optional Google Maps JS API Satellite Container -->
+      <div id="sat-api-container" class="hidden w-full h-full"></div>
+    </div>
+
+    <!-- LAYER 2: STREET VIEW FACING LEFT (Stage 2 & 3 — Heading 279°, Zero Locations/Text) -->
+    <div id="streetview-layer" class="map-layer z-10 opacity-0 pointer-events-none">
+      <!-- Zero-Key Preview Mode (heading 279° west/left-hand roadside, overscan-cropped) -->
+      <iframe
+        id="sv-preview-frame"
+        title="Street View Left-Hand Landing Area"
+        class="iframe-overscan"
+        src="https://maps.google.com/maps?layer=c&cbll=11.60324711,78.14672684&cbp=11,279,0,0,0&output=svembed"
+        allowfullscreen
+        loading="eager"
+        referrerpolicy="no-referrer-when-downgrade"
+      ></iframe>
+
+      <!-- Optional Google Maps JS API Street View Container -->
+      <div id="sv-api-container" class="hidden w-full h-full"></div>
+    </div>
+
+    <!-- ATMOSPHERIC WARM SKY GLOW (Intensifies during Stage 2 descent) -->
+    <div id="sky-glow-overlay"></div>
+
+    <!-- TRANSPARENT 3D THREE.JS METEOR, SPACE EARTH & CRATER CANVAS -->
+    <canvas id="webgl-canvas" aria-label="3D Meteor Impact Animation"></canvas>
+
+    <!-- ATMOSPHERIC ENTRY FLASH OVERLAY (Space -> Satellite transition) -->
+    <div id="entry-flash-overlay"></div>
+
+    <!-- IMPACT FLASH OVERLAY (Peaks on ground touchdown) -->
+    <div id="impact-flash-overlay"></div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- OPTIONAL GOOGLE MAPS JS API KEY MODAL                               -->
+  <!-- =================================================================== -->
+  <div
+    id="api-modal"
+    class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+  >
+    <div class="w-full max-w-md rounded-2xl border border-white/15 bg-neutral-900/95 p-6 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold tracking-tight text-white">Google Maps JS API (Optional)</h2>
+        <button
+          id="btn-close-modal"
+          type="button"
+          class="rounded-full p-1.5 text-neutral-400 hover:bg-white/10 hover:text-white transition"
+          aria-label="Close"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <p class="mt-2 text-xs leading-relaxed text-neutral-400">
+        Preview Mode works with zero setup. Paste a Google Maps JavaScript API key below to switch to native label-free <code class="text-neutral-200">Map</code> &amp; <code class="text-neutral-200">StreetViewPanorama</code>. Stored locally in your browser.
+      </p>
+
+      <form id="api-key-form" class="mt-4 space-y-3">
+        <input
+          id="api-key-input"
+          type="password"
+          autocomplete="off"
+          placeholder="AIzaSy..."
+          class="w-full rounded-xl bg-neutral-950 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-orange-400/70 transition"
+        />
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button
+            id="btn-use-preview"
+            type="button"
+            class="rounded-xl px-3.5 py-2 text-xs font-medium text-neutral-300 hover:text-white hover:bg-white/10 transition"
+          >
+            Use Free Preview
+          </button>
+          <button
+            type="submit"
+            class="rounded-xl bg-white text-neutral-950 px-4 py-2 text-xs font-semibold hover:bg-neutral-200 active:scale-95 transition"
+          >
+            Save &amp; Enable API
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- MINIMALIST BOTTOM-RIGHT TRANSLUCENT CONTROL PILL                    -->
+  <!-- =================================================================== -->
+  <div
+    id="ui-pill"
+    class="ui-fade fixed bottom-4 right-4 z-30 flex items-center gap-1 rounded-full border border-white/15 bg-neutral-950/65 p-1.5 shadow-2xl backdrop-blur-md sm:bottom-6 sm:right-6"
+  >
+    <!-- Replay Button -->
+    <button
+      id="btn-replay"
+      type="button"
+      title="Replay Sequence"
+      class="flex items-center gap-1.5 rounded-full bg-orange-500/20 border border-orange-400/30 px-3 py-2 text-xs font-medium text-orange-200 hover:bg-orange-500/35 hover:text-white active:scale-95 transition"
+    >
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+        <path d="M3 3v5h5" />
+      </svg>
+      <span>Replay</span>
+    </button>
+
+    <div class="h-4 w-px bg-white/15 mx-0.5"></div>
+
+    <!-- Stage Toggle Buttons -->
+    <div class="flex items-center gap-0.5" role="group" aria-label="Sequence Stage">
+      <button
+        id="btn-stage-full"
+        type="button"
+        class="rounded-full px-2.5 py-2 text-xs font-medium transition bg-white text-neutral-950"
+      >
+        Full
+      </button>
+      <button
+        id="btn-stage-space"
+        type="button"
+        class="rounded-full px-2.5 py-2 text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10"
+      >
+        Space
+      </button>
+      <button
+        id="btn-stage-sat"
+        type="button"
+        class="rounded-full px-2.5 py-2 text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10"
+      >
+        Satellite
+      </button>
+      <button
+        id="btn-stage-sv"
+        type="button"
+        class="rounded-full px-2.5 py-2 text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10"
+      >
+        Street
+      </button>
+    </div>
+
+    <div class="h-4 w-px bg-white/15 mx-0.5"></div>
+
+    <!-- Optional Google Maps JS API Gear Button -->
+    <button
+      id="btn-settings"
+      type="button"
+      title="Google Maps JS API Settings"
+      aria-label="API Settings"
+      class="flex items-center justify-center rounded-full p-2 text-neutral-300 hover:bg-white/10 hover:text-white active:scale-95 transition"
+    >
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      </svg>
+    </button>
+
+    <!-- Hide UI Button -->
+    <button
+      id="btn-hide-ui"
+      type="button"
+      title="Hide Controls (Pure Cinematic View)"
+      aria-label="Hide Controls"
+      class="flex items-center justify-center rounded-full p-2 text-neutral-400 hover:bg-white/10 hover:text-white active:scale-95 transition"
+    >
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+        <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+        <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+        <line x1="2" x2="22" y1="2" y2="22" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- Tiny Unobtrusive Restore UI Button (visible only when UI is hidden) -->
+  <button
+    id="btn-show-ui"
+    type="button"
+    title="Show Controls"
+    aria-label="Show Controls"
+    class="ui-fade pointer-events-none opacity-0 fixed bottom-4 right-4 z-30 flex items-center justify-center rounded-full border border-white/15 bg-black/50 p-2.5 text-neutral-400 backdrop-blur-md hover:border-white/30 hover:text-white sm:bottom-6 sm:right-6"
+  >
+    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  </button>
+
+  <!-- Subtle Status Toast -->
+  <div
+    id="status-toast"
+    role="status"
+    class="pointer-events-none fixed bottom-20 right-4 sm:right-6 z-40 rounded-full border border-white/15 bg-neutral-900/90 px-3.5 py-1.5 text-xs text-neutral-200 backdrop-blur-md shadow-xl opacity-0 transition-opacity duration-200"
+  ></div>
+
+  <!-- =================================================================== -->
+  <!-- MAIN APPLICATION & TRANSPARENT 3D THREE.JS METEOR ENGINE            -->
+  <!-- =================================================================== -->
+  <script type="module">
+    import * as THREE from 'three';
+
+    // =========================================================================
+    // CONFIGURATION & EXACT LOCATION COORDINATES
+    // =========================================================================
+    const ROAD_SPOT = { lat: 11.60324711, lng: 78.14672684 };
+    const SAT_TARGET = { lat: 11.6030564, lng: 78.14672637 };
+    const SV_HEADING = 279; // Facing left/west toward open roadside patch, tree & shops
+    const SV_PITCH = 5;
+    const STORAGE_KEY = 'meteor_seq_gmaps_api_key';
+
+    // Sequence timing constants (seconds)
+    const STAGE0_END = 4.6;  // Deep Space -> Earth atmospheric entry
+    const STAGE1_END = 8.1;  // Satellite approach -> Crossfade to Street View
+    const STAGE2_END = 12.1; // Street View steep descent -> Ground impact
+    const SETTLE_TIME = 14.3; // Canvas yields pointer-events so user can explore Street View
+
+    // =========================================================================
+    // DOM ELEMENTS
+    // =========================================================================
+    const stageViewport = document.getElementById('stage-viewport');
+    const spaceLayer = document.getElementById('space-layer');
+    const satelliteLayer = document.getElementById('satellite-layer');
+    const streetviewLayer = document.getElementById('streetview-layer');
+    const satPreviewFrame = document.getElementById('sat-preview-frame');
+    const svPreviewFrame = document.getElementById('sv-preview-frame');
+    const satApiContainer = document.getElementById('sat-api-container');
+    const svApiContainer = document.getElementById('sv-api-container');
+    const skyGlowOverlay = document.getElementById('sky-glow-overlay');
+    const entryFlashOverlay = document.getElementById('entry-flash-overlay');
+    const impactFlashOverlay = document.getElementById('impact-flash-overlay');
+    const webglCanvas = document.getElementById('webgl-canvas');
+
+    const uiPill = document.getElementById('ui-pill');
+    const btnReplay = document.getElementById('btn-replay');
+    const btnStageFull = document.getElementById('btn-stage-full');
+    const btnStageSpace = document.getElementById('btn-stage-space');
+    const btnStageSat = document.getElementById('btn-stage-sat');
+    const btnStageSv = document.getElementById('btn-stage-sv');
+    const btnSettings = document.getElementById('btn-settings');
+    const btnHideUi = document.getElementById('btn-hide-ui');
+    const btnShowUi = document.getElementById('btn-show-ui');
+
+    const apiModal = document.getElementById('api-modal');
+    const btnCloseModal = document.getElementById('btn-close-modal');
+    const apiKeyForm = document.getElementById('api-key-form');
+    const apiKeyInput = document.getElementById('api-key-input');
+    const btnUsePreview = document.getElementById('btn-use-preview');
+    const statusToast = document.getElementById('status-toast');
+
+    // =========================================================================
+    // RUNTIME STATE
+    // =========================================================================
+    let stageMode = 'full'; // 'full' | 'space' | 'satellite' | 'streetview'
+    let seqTime = 0;
+    let simTime = 0;
+    let impactTriggered = false;
+    let mapsApiLoaded = false;
+    let activeApiKey = null;
+    let toastTimeout = null;
+
+    // Three.js objects
+    let scene, camera, renderer;
+    let spaceGroup, earthGroup, earthMesh, earthMaterial, atmoMaterial, starfieldMat;
+    let meteorGroup, meteorMesh, meteorMaterial;
+    let bowShockMaterial, coreTailMaterial, fireTailMaterial, ionTailMaterial;
+    let wakeFlareSprite, frontGlowSprite, meteorEmbersMat;
+    let impactGroup, craterMaterial, shockwaveMaterial, impactFlareSprite;
+    let debrisMat, aftermathSparksMat, aftermathSmokeMat;
+
+    // Responsive 3D viewport extents at z = 0
+    let halfW = 12;
+    let halfH = 8;
+
+    // Dynamic trajectory vectors (recomputed on resize)
+    const spaceStartPos = new THREE.Vector3();
+    const spaceEntryPos = new THREE.Vector3();
+    const earthBasePos = new THREE.Vector3();
+    const satStartPos = new THREE.Vector3();
+    const satTargetPos = new THREE.Vector3();
+    const svStartPos = new THREE.Vector3();
+    const svImpactPos = new THREE.Vector3();
+    const tempPos = new THREE.Vector3();
+    const tempDir = new THREE.Vector3();
+    const xAxis = new THREE.Vector3(1, 0, 0);
+    const SUN_DIR = new THREE.Vector3(-0.72, 0.44, 0.54).normalize();
+
+    const clock = new THREE.Clock();
+
+    // =========================================================================
+    // HELPERS: TOAST & FAST PROCEDURAL NOISE
+    // =========================================================================
+    function showToast(msg) {
+      statusToast.textContent = msg;
+      statusToast.classList.remove('opacity-0');
+      statusToast.classList.add('opacity-100');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        statusToast.classList.remove('opacity-100');
+        statusToast.classList.add('opacity-0');
+      }, 2600);
+    }
+
+    function fastHash3(ix, iy, iz) {
+      let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(iz, 1274126177);
+      n = (n ^ (n >>> 13)) * 1274126177;
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967295.0;
+    }
+
+    function valueNoise3D(x, y, z) {
+      const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+      const fx = x - ix, fy = y - iy, fz = z - iz;
+      const ux = fx * fx * (3.0 - 2.0 * fx);
+      const uy = fy * fy * (3.0 - 2.0 * fy);
+      const uz = fz * fz * (3.0 - 2.0 * fz);
+
+      const n000 = fastHash3(ix, iy, iz);
+      const n100 = fastHash3(ix + 1, iy, iz);
+      const n010 = fastHash3(ix, iy + 1, iz);
+      const n110 = fastHash3(ix + 1, iy + 1, iz);
+      const n001 = fastHash3(ix, iy, iz + 1);
+      const n101 = fastHash3(ix + 1, iy, iz + 1);
+      const n011 = fastHash3(ix, iy + 1, iz + 1);
+      const n111 = fastHash3(ix + 1, iy + 1, iz + 1);
+
+      const nx00 = n000 + (n100 - n000) * ux;
+      const nx10 = n010 + (n110 - n010) * ux;
+      const nx01 = n001 + (n101 - n001) * ux;
+      const nx11 = n011 + (n111 - n011) * ux;
+
+      const nxy0 = nx00 + (nx10 - nx00) * uy;
+      const nxy1 = nx01 + (nx11 - nx01) * uy;
+      return nxy0 + (nxy1 - nxy0) * uz;
+    }
+
+    function fbm3D(x, y, z, octaves = 4) {
+      let value = 0.0, amp = 0.5, freq = 1.0;
+      for (let i = 0; i < octaves; i++) {
+        value += amp * valueNoise3D(x * freq, y * freq, z * freq);
+        freq *= 2.05;
+        amp *= 0.5;
+      }
+      return value;
+    }
+
+    function ridgedNoise3D(x, y, z, octaves = 3) {
+      let value = 0.0, amp = 0.5, freq = 1.0;
+      for (let i = 0; i < octaves; i++) {
+        const n = 1.0 - Math.abs(valueNoise3D(x * freq, y * freq, z * freq) * 2.0 - 1.0);
+        value += amp * n * n;
+        freq *= 2.1;
+        amp *= 0.5;
+      }
+      return value;
+    }
+
+    // Procedural radial glow texture for bloom-like additive sprites (no heavy post-processing)
+    function createRadialGlowTexture(stops) {
+      const size = 128;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const half = size / 2;
+      const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+      for (const [offset, color] of stops) {
+        grad.addColorStop(offset, color);
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    // Shared compact GLSL 3D noise for molten cracks, plasma wisps & crater fissures
+    const GLSL_NOISE = /* glsl */ `
+      float hash31(vec3 p) {
+        p = fract(p * 0.1031);
+        p += dot(p, p.yzx + 33.33);
+        return fract((p.x + p.y) * p.z);
+      }
+
+      float vnoise(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(hash31(i + vec3(0,0,0)), hash31(i + vec3(1,0,0)), f.x),
+              mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+              mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y),
+          f.z
+        );
+      }
+
+      float fbm(vec3 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += a * vnoise(p);
+          p = p * 2.04 + vec3(7.3, 11.7, 5.1);
+          a *= 0.5;
+        }
+        return v;
+      }
+    `;
+
+    // =========================================================================
+    // 1. LIGHTWEIGHT CRAGGY METEOR GEOMETRY & SHADERS
+    // =========================================================================
+    function createMeteorGeometry() {
+      // Lightweight detail=4 icosahedron (~1,280 vertices) for instant load & 60 FPS on phones
+      const baseRadius = 1.5;
+      const geo = new THREE.IcosahedronGeometry(baseRadius, 4);
+      const posAttr = geo.attributes.position;
+      const count = posAttr.count;
+      const elevations = new Float32Array(count);
+
+      // Deterministic impact craters on the rock
+      const craters = [];
+      for (let i = 0; i < 12; i++) {
+        const a = fastHash3(i * 13 + 7, 27, 51) * Math.PI * 2.0;
+        const b = Math.acos(2.0 * fastHash3(i * 41 + 7, 82, 19) - 1.0);
+        craters.push({
+          dir: new THREE.Vector3(Math.sin(b) * Math.cos(a), Math.sin(b) * Math.sin(a), Math.cos(b)),
+          radius: 0.22 + fastHash3(i + 7, 91, 33) * 0.30,
+          depth: 0.16 + fastHash3(i + 7, 44, 77) * 0.22
+        });
+      }
+
+      const v = new THREE.Vector3();
+      const dir = new THREE.Vector3();
+
+      for (let i = 0; i < count; i++) {
+        v.fromBufferAttribute(posAttr, i);
+        dir.copy(v).normalize();
+
+        const baseShape = fbm3D(dir.x * 1.6 + 2.1, dir.y * 1.6 - 1.3, dir.z * 1.6 + 0.8, 3) - 0.5;
+        const ridges = ridgedNoise3D(dir.x * 3.1, dir.y * 3.1, dir.z * 3.1, 3) - 0.35;
+        let disp = baseShape * 0.52 + ridges * 0.42;
+
+        for (let c = 0; c < craters.length; c++) {
+          const cr = craters[c];
+          const dist = dir.distanceTo(cr.dir);
+          if (dist < cr.radius) {
+            const t = dist / cr.radius;
+            const bowl = (t * t - 1.0) * cr.depth;
+            const rim = Math.exp(-Math.pow((t - 0.86) / 0.14, 2.0)) * cr.depth * 0.35;
+            disp += bowl + rim;
+          }
+        }
+
+        const r = baseRadius * (1.0 + disp * 0.42);
+        v.copy(dir).multiplyScalar(r);
+        v.x *= 1.08;
+        v.y *= 0.94;
+        v.z *= 0.92;
+
+        posAttr.setXYZ(i, v.x, v.y, v.z);
+        elevations[i] = disp;
+      }
+
+      geo.setAttribute('aElevation', new THREE.BufferAttribute(elevations, 1));
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function createTailConeGeometry(length, frontRadius, backRadius) {
+      const geo = new THREE.CylinderGeometry(frontRadius, backRadius, length, 24, 18, true);
+      geo.rotateZ(-Math.PI / 2);
+      geo.translate(-length * 0.5, 0, 0);
+      return geo;
+    }
+
+    function buildMeteorAssembly() {
+      meteorGroup = new THREE.Group();
+      scene.add(meteorGroup);
+
+      // A. Craggy Basalt Rock with Glowing Molten Fissures
+      const rockGeo = createMeteorGeometry();
+      meteorMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        uniforms: {
+          uTime: { value: 0 },
+          uTravelDir: { value: new THREE.Vector3(-1, -1, 0).normalize() },
+          uOpacity: { value: 1.0 }
+        },
+        vertexShader: /* glsl */ `
+          attribute float aElevation;
+          varying vec3 vWorldNormal;
+          varying vec3 vWorldPos;
+          varying vec3 vLocalPos;
+          varying vec3 vCenterOffset;
+          varying float vElevation;
+
+          void main() {
+            vElevation = aElevation;
+            vLocalPos = position;
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            vCenterOffset = wp.xyz - (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            vWorldNormal = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          varying vec3 vWorldNormal;
+          varying vec3 vWorldPos;
+          varying vec3 vLocalPos;
+          varying vec3 vCenterOffset;
+          varying float vElevation;
+
+          uniform float uTime;
+          uniform vec3 uTravelDir;
+          uniform float uOpacity;
+
+          ${GLSL_NOISE}
+
+          void main() {
+            vec3 N = normalize(vWorldNormal);
+            vec3 V = normalize(cameraPosition - vWorldPos);
+            vec3 T = normalize(uTravelDir);
+
+            float rockMacro = fbm(vLocalPos * 2.6);
+            float crackVal = abs(fbm(vLocalPos * 4.4 + vec3(rockMacro * 0.9)) - 0.5);
+            float fissure = 1.0 - smoothstep(0.0, 0.065, crackVal);
+
+            float forwardDot = dot(N, T);
+            float rearDot = dot(N, -T);
+            float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+            float alongTravel = dot(normalize(vCenterOffset), T);
+
+            // Dark charcoal/basalt stone
+            vec3 charcoal = vec3(0.04, 0.042, 0.048);
+            vec3 basalt   = vec3(0.16, 0.145, 0.135);
+            vec3 rockCol = mix(charcoal, basalt, smoothstep(0.25, 0.78, rockMacro));
+            float ao = smoothstep(-0.35, 0.30, vElevation);
+            rockCol *= (0.30 + 0.80 * ao);
+
+            // Fiery leading illumination + ambient sky light
+            float flicker = 0.93 + 0.07 * sin(uTime * 19.0);
+            vec3 lit = rockCol * 0.24;
+            lit += rockCol * vec3(1.35, 0.58, 0.18) * pow(max(forwardDot, 0.0), 1.35) * 1.25 * flicker;
+
+            // Molten orange cracks on leading hemisphere
+            float leadMask = smoothstep(-0.1, 0.8, alongTravel + (rockMacro - 0.5) * 0.25);
+            vec3 molten = mix(vec3(1.2, 0.25, 0.02), vec3(2.2, 0.9, 0.22), leadMask) * fissure * leadMask * 1.35;
+
+            // Incandescent leading rim
+            vec3 fieryRim = vec3(2.0, 0.72, 0.14) * fresnel * smoothstep(0.0, 0.85, forwardDot) * 1.4 * flicker;
+
+            // Rear plasma wrap (white-cyan wake glow)
+            float rearMask = smoothstep(0.05, 0.85, -alongTravel);
+            vec3 rearPlasma = mix(vec3(0.45, 0.8, 1.45), vec3(1.6, 1.85, 2.0), rearMask)
+                              * rearMask * (0.38 + 0.62 * fresnel) * smoothstep(-0.2, 0.8, rearDot + 0.35) * 0.85;
+
+            vec3 finalCol = lit + molten + fieryRim + rearPlasma;
+            gl_FragColor = vec4(finalCol, uOpacity);
+          }
+        `
+      });
+      meteorMesh = new THREE.Mesh(rockGeo, meteorMaterial);
+      meteorGroup.add(meteorMesh);
+
+      // B. Tight Crescent Fiery Bow Shock Shell
+      const bowGeo = new THREE.SphereGeometry(1.92, 28, 20, 0, Math.PI * 2, 0, Math.PI * 0.56);
+      bowGeo.rotateZ(-Math.PI / 2);
+      bowShockMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.FrontSide,
+        uniforms: { uTime: { value: 0 }, uOpacity: { value: 1.0 } },
+        vertexShader: /* glsl */ `
+          varying vec3 vNormal;
+          varying vec3 vWorldPos;
+          varying vec3 vLocalPos;
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            vLocalPos = position;
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            vNormal = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          varying vec3 vNormal;
+          varying vec3 vWorldPos;
+          varying vec3 vLocalPos;
+          varying vec2 vUv;
+          uniform float uTime;
+          uniform float uOpacity;
+          ${GLSL_NOISE}
+          void main() {
+            vec3 N = normalize(vNormal);
+            vec3 V = normalize(cameraPosition - vWorldPos);
+            float rim = pow(1.0 - max(dot(N, V), 0.0), 2.3);
+            float skirt = smoothstep(0.0, 0.45, vUv.y);
+            float turb = fbm(vLocalPos * 2.0 + vec3(uTime * 6.5, 0.0, 0.0));
+            float intensity = rim * skirt * (0.7 + 0.5 * turb) * uOpacity;
+            vec3 col = mix(vec3(1.2, 0.3, 0.03), vec3(2.0, 1.05, 0.35), smoothstep(0.25, 0.9, vUv.y));
+            gl_FragColor = vec4(col * intensity * 1.4, clamp(intensity, 0.0, 1.0));
+          }
+        `
+      });
+      const bowMesh = new THREE.Mesh(bowGeo, bowShockMaterial);
+      bowMesh.position.set(0.18, 0, 0);
+      meteorGroup.add(bowMesh);
+
+      // C. Additive Glow Sprites (replaces heavy UnrealBloomPass cleanly over alpha canvas!)
+      const cyanCoreTex = createRadialGlowTexture([
+        [0.0, 'rgba(255, 255, 255, 1.0)'],
+        [0.22, 'rgba(205, 240, 255, 0.82)'],
+        [0.52, 'rgba(95, 175, 255, 0.28)'],
+        [1.0, 'rgba(0, 0, 0, 0.0)']
+      ]);
+      wakeFlareSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: cyanCoreTex,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+        opacity: 0.9
+      }));
+      wakeFlareSprite.scale.set(6.2, 4.8, 1);
+      wakeFlareSprite.position.set(-1.95, 0.08, 0);
+      meteorGroup.add(wakeFlareSprite);
+
+      const warmHaloTex = createRadialGlowTexture([
+        [0.0, 'rgba(255, 235, 175, 0.85)'],
+        [0.30, 'rgba(255, 130, 35, 0.48)'],
+        [0.65, 'rgba(220, 55, 10, 0.14)'],
+        [1.0, 'rgba(0, 0, 0, 0.0)']
+      ]);
+      frontGlowSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: warmHaloTex,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+        opacity: 0.78
+      }));
+      frontGlowSprite.scale.set(6.8, 6.8, 1);
+      frontGlowSprite.position.set(0.35, 0, 0);
+      meteorGroup.add(frontGlowSprite);
+
+      // D. Multi-Layered Volumetric Plasma & Ionized Wake Tail
+      const tailVert = /* glsl */ `
+        varying vec2 vUv;
+        varying vec3 vNormal;
+        varying vec3 vWorldPos;
+        varying vec3 vLocalPos;
+        uniform float uTime;
+        uniform float uTurbulence;
+        void main() {
+          vUv = uv;
+          vLocalPos = position;
+          float distAlong = 1.0 - uv.y;
+          vec3 p = position;
+          p.y += sin(position.x * 0.55 + uTime * 9.0) * uTurbulence * distAlong * 0.45;
+          p.z += cos(position.x * 0.45 + uTime * 7.2) * uTurbulence * distAlong * 0.45;
+          vec4 wp = modelMatrix * vec4(p, 1.0);
+          vWorldPos = wp.xyz;
+          vNormal = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `;
+
+      // Layer 1: Inner White-Cyan Superheated Core
+      coreTailMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        uniforms: { uTime: { value: 0 }, uTurbulence: { value: 0.25 }, uOpacity: { value: 1.0 } },
+        vertexShader: tailVert,
+        fragmentShader: /* glsl */ `
+          varying vec2 vUv;
+          varying vec3 vNormal;
+          varying vec3 vWorldPos;
+          varying vec3 vLocalPos;
+          uniform float uTime;
+          uniform float uOpacity;
+          ${GLSL_NOISE}
+          void main() {
+            vec3 N = normalize(vNormal);
+            vec3 V = normalize(cameraPosition - vWorldPos);
+            float soft = pow(abs(dot(N, V)), 1.3);
+            float head = smoothstep(1.0, 0.90, vUv.y);
+            float tail = pow(smoothstep(0.0, 0.96, vUv.y), 1.9);
+            float streak = fbm(vec3(vLocalPos.x * 0.35 + uTime * 8.5, vLocalPos.y * 1.2, vLocalPos.z * 1.2));
+            float a = soft * head * tail * (0.55 + 0.7 * streak) * uOpacity;
+            vec3 col = mix(vec3(1.5, 0.85, 0.4), vec3(1.4, 1.75, 2.0), smoothstep(0.25, 0.85, vUv.y));
+            gl_FragColor = vec4(col * a, clamp(a, 0.0, 1.0));
+          }
+        `
+      });
+      const coreTail = new THREE.Mesh(createTailConeGeometry(13.5, 1.12, 0.4), coreTailMaterial);
+      coreTail.position.set(-0.5, 0, 0);
+      meteorGroup.add(coreTail);
+
+      // Layer 2: Mid Fiery Orange / Amber Plasma Stream
+      fireTailMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        uniforms: { uTime: { value: 0 }, uTurbulence: { value: 0.72 }, uOpacity: { value: 1.0 } },
+        vertexShader: tailVert,
+        fragmentShader: /* glsl */ `
+          varying vec2 vUv;
+          varying vec3 vNormal;
+          varying vec3 vWorldPos;
+          varying vec3 vLocalPos;
+          uniform float uTime;
+          uniform float uOpacity;
+          ${GLSL_NOISE}
+          void main() {
+            vec3 N = normalize(vNormal);
+            vec3 V = normalize(cameraPosition - vWorldPos);
+            float soft = pow(abs(dot(N, V)), 1.15);
+            float head = smoothstep(1.0, 0.92, vUv.y);
+            float tail = pow(smoothstep(0.0, 0.96, vUv.y), 1.6);
+            float n1 = fbm(vec3(vLocalPos.x * 0.22 + uTime * 6.5, vLocalPos.y * 0.95, vLocalPos.z * 0.95));
+            float wisps = pow(clamp(n1 * 1.15, 0.0, 1.0), 1.35);
+            float a = soft * head * tail * wisps * 1.15 * uOpacity;
+            vec3 col = mix(vec3(1.0, 0.22, 0.04), vec3(1.75, 0.72, 0.18), smoothstep(0.12, 0.7, vUv.y));
+            col = mix(col, vec3(1.9, 1.4, 0.9), smoothstep(0.65, 0.96, vUv.y));
+            gl_FragColor = vec4(col * a, clamp(a, 0.0, 1.0));
+          }
+        `
+      });
+      const fireTail = new THREE.Mesh(createTailConeGeometry(23.0, 1.55, 2.35), fireTailMaterial);
+      fireTail.position.set(-0.35, 0.12, 0);
+      meteorGroup.add(fireTail);
+
+      // Layer 3: Outer Electric Blue-Violet Ionized Sheath
+      ionTailMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        uniforms: { uTime: { value: 0 }, uTurbulence: { value: 0.95 }, uOpacity: { value: 1.0 } },
+        vertexShader: tailVert,
+        fragmentShader: /* glsl */ `
+          varying vec2 vUv;
+          varying vec3 vNormal;
+          varying vec3 vWorldPos;
+          varying vec3 vLocalPos;
+          uniform float uTime;
+          uniform float uOpacity;
+          ${GLSL_NOISE}
+          void main() {
+            vec3 N = normalize(vNormal);
+            vec3 V = normalize(cameraPosition - vWorldPos);
+            float soft = pow(abs(dot(N, V)), 1.0);
+            float head = smoothstep(1.0, 0.88, vUv.y);
+            float tail = pow(smoothstep(0.0, 0.94, vUv.y), 1.45);
+            float rays = fbm(vec3(vLocalPos.x * 0.15 + uTime * 5.0, vLocalPos.y * 0.8, vLocalPos.z * 0.8));
+            float a = soft * head * tail * smoothstep(0.25, 0.82, rays) * 0.9 * uOpacity;
+            vec3 col = mix(vec3(0.35, 0.12, 0.95), vec3(0.2, 0.55, 1.5), smoothstep(0.15, 0.75, rays));
+            gl_FragColor = vec4(col * a, clamp(a, 0.0, 1.0));
+          }
+        `
+      });
+      const ionTail = new THREE.Mesh(createTailConeGeometry(29.0, 1.85, 3.9), ionTailMaterial);
+      ionTail.position.set(-0.55, -0.18, 0);
+      meteorGroup.add(ionTail);
+
+      // E. GPU-Animated Streaming Embers & Sparks (650 particles — super fast on mobile)
+      const emberCount = 650;
+      const emberPos = new Float32Array(emberCount * 3);
+      const emberSeeds = new Float32Array(emberCount);
+      const emberSizes = new Float32Array(emberCount);
+
+      for (let i = 0; i < emberCount; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 0.65 + Math.random() * 1.25;
+        emberPos[i * 3]     = Math.cos(ang) * rad;
+        emberPos[i * 3 + 1] = Math.sin(ang) * rad;
+        emberPos[i * 3 + 2] = 0.75 + Math.random() * 1.15;
+        emberSeeds[i] = Math.random();
+        emberSizes[i] = 2.0 + Math.random() * 4.2;
+      }
+
+      const emberGeo = new THREE.BufferGeometry();
+      emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+      emberGeo.setAttribute('aSeed', new THREE.BufferAttribute(emberSeeds, 1));
+      emberGeo.setAttribute('aSize', new THREE.BufferAttribute(emberSizes, 1));
+
+      meteorEmbersMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime: { value: 0 },
+          uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
+          uOpacity: { value: 1.0 }
+        },
+        vertexShader: /* glsl */ `
+          attribute float aSeed;
+          attribute float aSize;
+          varying float vLife;
+          varying float vSeed;
+          uniform float uTime;
+          uniform float uPixelRatio;
+          void main() {
+            float life = fract(aSeed + uTime * position.z * 0.75);
+            vLife = life;
+            vSeed = aSeed;
+            float x = -0.25 - life * 24.0;
+            float spread = 0.75 + life * 1.85;
+            float y = position.x * spread + sin(uTime * 7.0 + aSeed * 25.0) * life * 0.35;
+            float z = position.y * spread + cos(uTime * 6.0 + aSeed * 20.0) * life * 0.35;
+            vec4 mvPos = modelViewMatrix * vec4(x, y, z, 1.0);
+            gl_PointSize = clamp(aSize * (1.0 - life * 0.5) * uPixelRatio * (24.0 / max(-mvPos.z, 1.0)), 1.5, 16.0);
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          varying float vLife;
+          varying float vSeed;
+          uniform float uOpacity;
+          void main() {
+            vec2 uv = gl_PointCoord - 0.5;
+            float d = length(uv);
+            if (d > 0.5) discard;
+            float spark = exp(-d * d * 24.0);
+            float fade = smoothstep(0.0, 0.06, vLife) * (1.0 - smoothstep(0.55, 1.0, vLife)) * uOpacity;
+            vec3 col = mix(vec3(2.2, 1.9, 1.3), vec3(1.9, 0.6, 0.12), smoothstep(0.05, 0.45, vLife));
+            if (vSeed > 0.80) {
+              col = mix(vec3(1.5, 2.0, 2.5), vec3(0.35, 0.65, 1.9), smoothstep(0.1, 0.65, vLife));
+            }
+            gl_FragColor = vec4(col * spark * fade, spark * fade);
+          }
+        `
+      });
+
+      const emberPoints = new THREE.Points(emberGeo, meteorEmbersMat);
+      emberPoints.frustumCulled = false;
+      meteorGroup.add(emberPoints);
+    }
+
+    // =========================================================================
+    // 1B. STAGE 0: DEEP SPACE STARFIELD & LIGHTWEIGHT GPU-SHADER 3D EARTH
+    // =========================================================================
+    function buildSpaceAndEarth() {
+      spaceGroup = new THREE.Group();
+      scene.add(spaceGroup);
+
+      // A. Crisp Twinkling Starfield (2,000 lightweight GPU particles)
+      const starCount = 2000;
+      const sPos = new Float32Array(starCount * 3);
+      const sCol = new Float32Array(starCount * 3);
+      const sSize = new Float32Array(starCount);
+      const sPhase = new Float32Array(starCount);
+
+      const palette = [
+        new THREE.Color('#ffffff'),
+        new THREE.Color('#cfe4ff'),
+        new THREE.Color('#9ec4ff'),
+        new THREE.Color('#fff1d4')
+      ];
+
+      for (let i = 0; i < starCount; i++) {
+        sPos[i * 3]     = (Math.random() - 0.5) * 95;
+        sPos[i * 3 + 1] = (Math.random() - 0.5) * 65;
+        sPos[i * 3 + 2] = -28 - Math.random() * 55;
+
+        const c = palette[Math.floor(Math.random() * palette.length)];
+        const b = 0.45 + Math.pow(Math.random(), 2.0) * 0.75;
+        sCol[i * 3]     = c.r * b;
+        sCol[i * 3 + 1] = c.g * b;
+        sCol[i * 3 + 2] = c.b * b;
+
+        sSize[i] = Math.random() > 0.96 ? (3.0 + Math.random() * 2.2) : (1.0 + Math.random() * 1.6);
+        sPhase[i] = Math.random() * Math.PI * 2.0;
+      }
+
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+      starGeo.setAttribute('color', new THREE.BufferAttribute(sCol, 3));
+      starGeo.setAttribute('aSize', new THREE.BufferAttribute(sSize, 1));
+      starGeo.setAttribute('aPhase', new THREE.BufferAttribute(sPhase, 1));
+
+      starfieldMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexColors: true,
+        uniforms: {
+          uTime: { value: 0 },
+          uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
+          uOpacity: { value: 1.0 }
+        },
+        vertexShader: /* glsl */ `
+          attribute float aSize;
+          attribute float aPhase;
+          varying vec3 vColor;
+          varying float vTwinkle;
+          uniform float uTime;
+          uniform float uPixelRatio;
+          void main() {
+            vColor = color;
+            vTwinkle = 0.72 + 0.28 * sin(uTime * (1.4 + mod(aPhase, 2.0)) + aPhase * 5.0);
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            gl_PointSize = clamp(aSize * uPixelRatio * (46.0 / max(-mvPos.z, 1.0)), 1.0, 6.5);
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          varying vec3 vColor;
+          varying float vTwinkle;
+          uniform float uOpacity;
+          void main() {
+            vec2 uv = gl_PointCoord - 0.5;
+            float d = length(uv);
+            if (d > 0.5) discard;
+            float a = exp(-d * d * 26.0) * vTwinkle * uOpacity;
+            gl_FragColor = vec4(vColor, a);
+          }
+        `
+      });
+      spaceGroup.add(new THREE.Points(starGeo, starfieldMat));
+
+      // B. Procedural GPU-Shader 3D Earth (0ms CPU load, continents, clouds, night lights & meteor glow)
+      earthGroup = new THREE.Group();
+      earthGroup.rotation.z = 0.30;
+      spaceGroup.add(earthGroup);
+
+      const EARTH_R = 5.4;
+      const earthGeo = new THREE.SphereGeometry(EARTH_R, 48, 36);
+      earthMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        uniforms: {
+          uTime: { value: 0 },
+          uSunDir: { value: SUN_DIR.clone() },
+          uMeteorPos: { value: new THREE.Vector3() },
+          uMeteorPower: { value: 1.0 },
+          uOpacity: { value: 1.0 }
+        },
+        vertexShader: /* glsl */ `
+          varying vec3 vLocalDir;
+          varying vec3 vWorldNormal;
+          varying vec3 vWorldPos;
+          void main() {
+            vLocalDir = normalize(position);
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            vWorldNormal = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          varying vec3 vLocalDir;
+          varying vec3 vWorldNormal;
+          varying vec3 vWorldPos;
+          uniform float uTime;
+          uniform vec3 uSunDir;
+          uniform vec3 uMeteorPos;
+          uniform float uMeteorPower;
+          uniform float uOpacity;
+
+          ${GLSL_NOISE}
+
+          void main() {
+            vec3 N = normalize(vWorldNormal);
+            vec3 V = normalize(cameraPosition - vWorldPos);
+            vec3 L = normalize(uSunDir);
+            vec3 p = normalize(vLocalDir);
+
+            // Continents & oceans via 3D FBM
+            float cont = fbm(p * 2.3 + vec3(1.8, -0.7, 0.9));
+            float detail = fbm(p * 7.5 + vec3(cont * 0.8));
+            float elev = cont * 0.8 + detail * 0.2;
+            float absLat = abs(p.y);
+
+            bool isIce = absLat > (0.83 - detail * 0.1);
+            float seaLevel = 0.50;
+
+            vec3 albedo;
+            float oceanMask = 0.0;
+            float cityMask = 0.0;
+
+            if (isIce) {
+              albedo = vec3(0.88, 0.92, 0.96);
+            } else if (elev < seaLevel) {
+              float coastal = pow(clamp(1.0 - (seaLevel - elev) / 0.22, 0.0, 1.0), 3.0);
+              albedo = mix(vec3(0.03, 0.11, 0.30), vec3(0.10, 0.34, 0.56), coastal);
+              oceanMask = 1.0;
+            } else {
+              float lh = clamp((elev - seaLevel) / 0.34, 0.0, 1.0);
+              float arid = clamp((1.0 - absLat * 1.45) * (1.2 - detail * 1.3), 0.0, 1.0);
+              vec3 lush = mix(vec3(0.09, 0.28, 0.11), vec3(0.36, 0.38, 0.18), lh);
+              vec3 desert = vec3(0.68, 0.56, 0.36);
+              albedo = mix(lush, desert, smoothstep(0.15, 0.72, arid));
+              albedo = mix(albedo, vec3(0.85, 0.88, 0.92), smoothstep(0.70, 0.92, lh));
+
+              // Golden city lights on night side
+              float cNoise = vnoise(p * 26.0);
+              cityMask = smoothstep(0.68, 0.85, cNoise) * step(lh, 0.38) * step(absLat, 0.7);
+            }
+
+            // Swirling atmospheric clouds
+            vec3 cp = p + vec3(uTime * 0.015, 0.0, -uTime * 0.01);
+            float cRaw = fbm(cp * 4.2 + vec3(fbm(cp * 2.5) * 1.1));
+            float cloud = smoothstep(0.49, 0.78, cRaw);
+
+            float NdotL = dot(N, L);
+            float dayFactor = smoothstep(-0.15, 0.24, NdotL);
+            float diffuse = max(NdotL, 0.0);
+
+            vec3 H = normalize(L + V);
+            float spec = pow(max(dot(N, H), 0.0), 38.0) * oceanMask * 0.55 * dayFactor;
+
+            vec3 dayCol = albedo * (diffuse * 1.15 + 0.05) + vec3(0.9, 0.95, 1.0) * spec;
+            dayCol = mix(dayCol, vec3(0.94, 0.96, 1.0) * (0.1 + 0.95 * dayFactor), cloud * 0.76);
+
+            // Twilight band + night city lights
+            float terminator = exp(-pow((NdotL + 0.02) * 7.0, 2.0));
+            dayCol += vec3(0.35, 0.15, 0.06) * terminator * 0.45;
+            vec3 nightCol = albedo * 0.03 + vec3(1.5, 0.98, 0.38) * cityMask * (1.0 - dayFactor) * (1.0 - cloud * 0.6);
+
+            // Rayleigh blue surface rim
+            float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+            vec3 rim = vec3(0.24, 0.58, 1.1) * fresnel * (0.2 + 0.75 * dayFactor);
+
+            // Fiery orange light cast by incoming meteor onto Earth's clouds & surface
+            vec3 toMeteor = uMeteorPos - vWorldPos;
+            float mDist = length(toMeteor);
+            float mNdotL = max(dot(N, toMeteor / max(mDist, 0.001)), 0.0);
+            float mAtten = 1.0 / (1.0 + 0.025 * mDist * mDist);
+            vec3 meteorGlow = vec3(2.3, 0.85, 0.22) * mNdotL * mAtten * uMeteorPower * 2.6;
+
+            vec3 col = mix(nightCol, dayCol, dayFactor) + rim + meteorGlow;
+            gl_FragColor = vec4(col, uOpacity);
+          }
+        `
+      });
+      earthMesh = new THREE.Mesh(earthGeo, earthMaterial);
+      earthGroup.add(earthMesh);
+
+      // C. Pale-Blue Rayleigh Atmospheric Fresnel Halo
+      const atmoGeo = new THREE.SphereGeometry(EARTH_R * 1.085, 40, 30);
+      atmoMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.BackSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uSunDir: { value: SUN_DIR.clone() },
+          uMeteorPos: { value: new THREE.Vector3() },
+          uMeteorPower: { value: 1.0 },
+          uOpacity: { value: 1.0 }
+        },
+        vertexShader: /* glsl */ `
+          varying vec3 vWorldNormal;
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            vWorldNormal = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          varying vec3 vWorldNormal;
+          varying vec3 vWorldPos;
+          uniform vec3 uSunDir;
+          uniform vec3 uMeteorPos;
+          uniform float uMeteorPower;
+          uniform float uOpacity;
+          void main() {
+            vec3 N = normalize(vWorldNormal);
+            vec3 V = normalize(cameraPosition - vWorldPos);
+            float intensity = pow(clamp(0.68 - dot(N, -V), 0.0, 1.0), 3.4);
+            float sunSide = smoothstep(-0.35, 0.55, dot(N, normalize(uSunDir)));
+            vec3 skyBlue = vec3(0.26, 0.64, 1.35) * intensity * (0.3 + 0.95 * sunSide);
+
+            vec3 toMeteor = uMeteorPos - vWorldPos;
+            float mDist = length(toMeteor);
+            float mGlow = 1.0 / (1.0 + 0.022 * mDist * mDist);
+            vec3 entryGlow = vec3(2.2, 0.8, 0.22) * intensity * mGlow * uMeteorPower * 2.8;
+
+            vec3 col = skyBlue + entryGlow;
+            gl_FragColor = vec4(col, clamp(intensity * 1.15, 0.0, 1.0) * uOpacity);
+          }
+        `
+      });
+      earthGroup.add(new THREE.Mesh(atmoGeo, atmoMaterial));
+    }
+
+    // =========================================================================
+    // 2. STAGE 3: GROUND IMPACT, SHOCKWAVE, DEBRIS & PERSISTENT MOLTEN CRATER
+    // =========================================================================
+    function buildImpactAndCrater() {
+      impactGroup = new THREE.Group();
+      impactGroup.visible = false;
+      scene.add(impactGroup);
+
+      // Perspective tilt so the crater & shockwave rest flat on the roadside ground
+      const groundTiltX = -Math.PI * 0.39;
+
+      // A. Persistent Scorched & Molten Crater Ground Plane
+      const craterGeo = new THREE.PlaneGeometry(7.2, 7.2);
+      craterMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: {
+          uTime: { value: 0 },
+          uAge: { value: 0 }
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          varying vec2 vUv;
+          uniform float uTime;
+          uniform float uAge;
+          ${GLSL_NOISE}
+
+          void main() {
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r = length(p);
+            if (r > 1.0) discard;
+
+            // Irregular blasted crater shape
+            float n1 = fbm(vec3(p * 3.8, 1.4));
+            float n2 = fbm(vec3(p * 9.5 + vec2(n1 * 1.2), 3.7));
+            float distortedR = r + (n1 - 0.5) * 0.24;
+
+            // Scorched dark blast ring
+            float scorchAlpha = smoothstep(0.96, 0.34, distortedR);
+            // Raised charred crater rim
+            float rimMask = exp(-pow((distortedR - 0.44) * 7.5, 2.0));
+            // Deep molten bowl in center
+            float bowlMask = smoothstep(0.46, 0.06, distortedR);
+
+            // Glowing lava fissures & pulsing embers
+            float crackNoise = abs(n2 - 0.5);
+            float cracks = (1.0 - smoothstep(0.0, 0.085, crackNoise)) * smoothstep(0.72, 0.15, distortedR);
+            float heatPulse = 0.82 + 0.18 * sin(uTime * 2.8 + n1 * 7.0);
+            // Slightly cools over the first 4 seconds from blinding hot to steady molten amber
+            float coolDown = mix(1.8, 1.0, clamp(uAge / 4.0, 0.0, 1.0));
+
+            vec3 sootCol = vec3(0.035, 0.03, 0.028);
+            vec3 rimCol  = vec3(0.11, 0.085, 0.072);
+            vec3 lavaRed = vec3(1.15, 0.22, 0.03);
+            vec3 lavaHot = vec3(2.1, 0.95, 0.22);
+
+            vec3 col = mix(sootCol, rimCol, rimMask * 0.85);
+            float moltenAmt = clamp(bowlMask * (0.45 + 0.55 * n2) + cracks * 0.95, 0.0, 1.0) * heatPulse * coolDown;
+            col = mix(col, mix(lavaRed, lavaHot, smoothstep(0.25, 0.85, moltenAmt)), clamp(moltenAmt, 0.0, 1.0));
+
+            float fadeIn = smoothstep(0.0, 0.25, uAge);
+            float alpha = clamp(scorchAlpha * 0.88 + moltenAmt * 0.45, 0.0, 0.95) * fadeIn;
+            gl_FragColor = vec4(col, alpha);
+          }
+        `
+      });
+      const craterMesh = new THREE.Mesh(craterGeo, craterMaterial);
+      craterMesh.rotation.x = groundTiltX;
+      impactGroup.add(craterMesh);
+
+      // B. Expanding Fiery Shockwave Ring (0s - 1.6s after impact)
+      const shockGeo = new THREE.PlaneGeometry(18.0, 18.0);
+      shockwaveMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uAge: { value: 0 } },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          varying vec2 vUv;
+          uniform float uAge;
+          void main() {
+            float t = uAge / 1.45;
+            if (t >= 1.0 || t < 0.0) discard;
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r = length(p);
+            float radius = 0.06 + pow(t, 0.65) * 0.92;
+            float width = mix(0.08, 0.18, t);
+            float ring = exp(-pow((r - radius) / width, 2.0));
+            float fade = pow(1.0 - t, 1.65);
+            vec3 col = mix(vec3(2.0, 1.5, 0.9), vec3(1.5, 0.42, 0.08), t);
+            float a = ring * fade * 0.95;
+            gl_FragColor = vec4(col * a, a);
+          }
+        `
+      });
+      const shockMesh = new THREE.Mesh(shockGeo, shockwaveMaterial);
+      shockMesh.rotation.x = groundTiltX;
+      shockMesh.position.y = 0.1;
+      impactGroup.add(shockMesh);
+
+      // C. Touchdown Core Impact Flare Sprite
+      const flareTex = createRadialGlowTexture([
+        [0.0, 'rgba(255, 255, 245, 1.0)'],
+        [0.25, 'rgba(255, 175, 70, 0.85)'],
+        [0.58, 'rgba(220, 65, 10, 0.30)'],
+        [1.0, 'rgba(0, 0, 0, 0.0)']
+      ]);
+      impactFlareSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: flareTex,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+        opacity: 0
+      }));
+      impactFlareSprite.position.y = 0.4;
+      impactGroup.add(impactFlareSprite);
+
+      // D. Ballistic Impact Debris & Glowing Ejecta Burst (180 GPU particles)
+      const debrisCount = 180;
+      const dVel = new Float32Array(debrisCount * 3);
+      const dSeeds = new Float32Array(debrisCount);
+      const dSizes = new Float32Array(debrisCount);
+
+      for (let i = 0; i < debrisCount; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const horiz = 1.6 + Math.random() * 6.8;
+        const vert = 3.2 + Math.random() * 8.5;
+        dVel[i * 3]     = Math.cos(ang) * horiz;
+        dVel[i * 3 + 1] = vert;
+        dVel[i * 3 + 2] = Math.sin(ang) * horiz * 0.6;
+        dSeeds[i] = Math.random();
+        dSizes[i] = 3.5 + Math.random() * 7.5;
+      }
+
+      const debrisGeo = new THREE.BufferGeometry();
+      debrisGeo.setAttribute('position', new THREE.BufferAttribute(dVel, 3));
+      debrisGeo.setAttribute('aSeed', new THREE.BufferAttribute(dSeeds, 1));
+      debrisGeo.setAttribute('aSize', new THREE.BufferAttribute(dSizes, 1));
+
+      debrisMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uAge: { value: 0 },
+          uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) }
+        },
+        vertexShader: /* glsl */ `
+          attribute float aSeed;
+          attribute float aSize;
+          varying float vAlpha;
+          varying float vSeed;
+          uniform float uAge;
+          uniform float uPixelRatio;
+          void main() {
+            float life = uAge / (1.3 + aSeed * 1.3);
+            vSeed = aSeed;
+            vAlpha = clamp(1.0 - life, 0.0, 1.0);
+            float t = uAge;
+            vec3 pos = position * t;
+            pos.y -= 5.8 * t * t; // Gravity arc
+            pos.y = max(pos.y, -0.3);
+            vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+            gl_PointSize = clamp(aSize * (0.4 + 0.6 * vAlpha) * uPixelRatio * (22.0 / max(-mvPos.z, 1.0)), 1.5, 22.0);
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          varying float vAlpha;
+          varying float vSeed;
+          void main() {
+            if (vAlpha <= 0.01) discard;
+            vec2 uv = gl_PointCoord - 0.5;
+            float d = length(uv);
+            if (d > 0.5) discard;
+            float shape = exp(-d * d * 18.0);
+            vec3 col = mix(vec3(1.5, 0.35, 0.06), vec3(2.4, 1.5, 0.65), vSeed);
+            gl_FragColor = vec4(col * shape * vAlpha, shape * vAlpha);
+          }
+        `
+      });
+      const debrisPoints = new THREE.Points(debrisGeo, debrisMat);
+      debrisPoints.frustumCulled = false;
+      impactGroup.add(debrisPoints);
+
+      // E. Persistent Rising Amber Sparks from Molten Crater (65 particles)
+      const sparkCount = 65;
+      const sPos = new Float32Array(sparkCount * 3);
+      const sSeeds = new Float32Array(sparkCount);
+      for (let i = 0; i < sparkCount; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = Math.random() * 1.55;
+        sPos[i * 3]     = Math.cos(ang) * rad;
+        sPos[i * 3 + 1] = 0.35 + Math.random() * 0.45;
+        sPos[i * 3 + 2] = Math.sin(ang) * rad * 0.5;
+        sSeeds[i] = Math.random();
+      }
+      const sparkGeo = new THREE.BufferGeometry();
+      sparkGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+      sparkGeo.setAttribute('aSeed', new THREE.BufferAttribute(sSeeds, 1));
+
+      aftermathSparksMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime: { value: 0 },
+          uAge: { value: 0 },
+          uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) }
+        },
+        vertexShader: /* glsl */ `
+          attribute float aSeed;
+          varying float vLife;
+          uniform float uTime;
+          uniform float uPixelRatio;
+          void main() {
+            float life = fract(aSeed + uTime * position.y * 0.42);
+            vLife = life;
+            vec3 p = vec3(
+              position.x + sin(uTime * 1.8 + aSeed * 18.0) * life * 0.55,
+              life * 4.2,
+              position.z + cos(uTime * 1.5 + aSeed * 14.0) * life * 0.35
+            );
+            vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+            gl_PointSize = clamp((3.0 + aSeed * 3.2) * (1.0 - life * 0.5) * uPixelRatio * (22.0 / max(-mvPos.z, 1.0)), 1.5, 12.0);
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          varying float vLife;
+          uniform float uAge;
+          void main() {
+            vec2 uv = gl_PointCoord - 0.5;
+            float d = length(uv);
+            if (d > 0.5) discard;
+            float glow = exp(-d * d * 24.0);
+            float fade = smoothstep(0.0, 0.15, vLife) * (1.0 - smoothstep(0.65, 1.0, vLife)) * smoothstep(0.0, 0.6, uAge);
+            vec3 col = mix(vec3(2.2, 1.35, 0.35), vec3(1.4, 0.35, 0.05), vLife);
+            gl_FragColor = vec4(col * glow * fade, glow * fade);
+          }
+        `
+      });
+      const aftermathSparks = new THREE.Points(sparkGeo, aftermathSparksMat);
+      aftermathSparks.frustumCulled = false;
+      impactGroup.add(aftermathSparks);
+
+      // F. Persistent Rising Smoke & Heat Shimmer Plume (38 soft dark-warm puffs)
+      const smokeCount = 38;
+      const smPos = new Float32Array(smokeCount * 3);
+      const smSeeds = new Float32Array(smokeCount);
+      for (let i = 0; i < smokeCount; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = Math.random() * 1.1;
+        smPos[i * 3]     = Math.cos(ang) * rad;
+        smPos[i * 3 + 1] = 0.22 + Math.random() * 0.24;
+        smPos[i * 3 + 2] = Math.sin(ang) * rad * 0.4;
+        smSeeds[i] = Math.random();
+      }
+      const smokeGeo = new THREE.BufferGeometry();
+      smokeGeo.setAttribute('position', new THREE.BufferAttribute(smPos, 3));
+      smokeGeo.setAttribute('aSeed', new THREE.BufferAttribute(smSeeds, 1));
+
+      aftermathSmokeMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: {
+          uTime: { value: 0 },
+          uAge: { value: 0 },
+          uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) }
+        },
+        vertexShader: /* glsl */ `
+          attribute float aSeed;
+          varying float vLife;
+          uniform float uTime;
+          uniform float uPixelRatio;
+          void main() {
+            float life = fract(aSeed + uTime * position.y * 0.45);
+            vLife = life;
+            vec3 p = vec3(
+              position.x * (0.7 + life * 1.4) + sin(uTime * 0.9 + aSeed * 12.0) * life * 0.85,
+              life * 4.8 + 0.15,
+              position.z
+            );
+            vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+            gl_PointSize = clamp((38.0 + life * 72.0) * uPixelRatio * (20.0 / max(-mvPos.z, 1.0)), 18.0, 140.0);
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          varying float vLife;
+          uniform float uAge;
+          void main() {
+            vec2 uv = gl_PointCoord - 0.5;
+            float d = length(uv);
+            if (d > 0.5) discard;
+            float puff = exp(-d * d * 9.5);
+            float fade = smoothstep(0.0, 0.18, vLife) * pow(1.0 - vLife, 1.5) * smoothstep(0.0, 0.5, uAge);
+            // Warm ember-lit smoke near the crater floor transitioning to dark gray ash smoke
+            vec3 col = mix(vec3(0.32, 0.16, 0.08), vec3(0.11, 0.11, 0.12), smoothstep(0.0, 0.45, vLife));
+            gl_FragColor = vec4(col, puff * fade * 0.36);
+          }
+        `
+      });
+      const smokePoints = new THREE.Points(smokeGeo, aftermathSmokeMat);
+      smokePoints.frustumCulled = false;
+      impactGroup.add(smokePoints);
+    }
+
+    // =========================================================================
+    // 3. RESPONSIVE TRAJECTORY COMPUTATION & THREE.JS INITIALIZATION
+    // =========================================================================
+    function renderLabelFreeSatelliteTiles() {
+      if (!satPreviewFrame) return;
+      const z = 19;
+      const tileSize = 256;
+      const n = Math.pow(2, z);
+      const latRad = (SAT_TARGET.lat * Math.PI) / 180;
+      const xFloat = ((SAT_TARGET.lng + 180) / 360) * n;
+      const yFloat = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+
+      const centerTileX = Math.floor(xFloat);
+      const centerTileY = Math.floor(yFloat);
+      const fracX = (xFloat - centerTileX) * tileSize;
+      const fracY = (yFloat - centerTileY) * tileSize;
+
+      const viewW = window.innerWidth;
+      const viewH = window.innerHeight;
+      const colsHalf = Math.ceil(viewW / (2 * tileSize)) + 1;
+      const rowsHalf = Math.ceil(viewH / (2 * tileSize)) + 1;
+
+      const centerScreenX = viewW * 0.5;
+      const centerScreenY = viewH * 0.5;
+
+      const frag = document.createDocumentFragment();
+      for (let dy = -rowsHalf; dy <= rowsHalf; dy++) {
+        for (let dx = -colsHalf; dx <= colsHalf; dx++) {
+          const tx = centerTileX + dx;
+          const ty = centerTileY + dy;
+          const left = Math.round(centerScreenX + dx * tileSize - fracX);
+          const top = Math.round(centerScreenY + dy * tileSize - fracY);
+
+          const img = document.createElement('img');
+          const sub = Math.abs(tx + ty) % 4;
+          // Pure satellite tiles (lyrs=s) with zero POI pins or road labels
+          img.src = `https://mt${sub}.google.com/vt/lyrs=s&x=${tx}&y=${ty}&z=${z}`;
+          img.alt = '';
+          img.draggable = false;
+          img.decoding = 'async';
+          img.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${tileSize + 1}px;height:${tileSize + 1}px;display:block;pointer-events:none;user-select:none;`;
+          img.onerror = function () {
+            if (!this.dataset.fallback) {
+              this.dataset.fallback = '1';
+              // Label-free Esri World Imagery fallback
+              this.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}`;
+            }
+          };
+          frag.appendChild(img);
+        }
+      }
+
+      satPreviewFrame.innerHTML = '';
+      satPreviewFrame.appendChild(frag);
+    }
+
+    function updateResponsiveTrajectories() {
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      const aspect = width / Math.max(height, 1);
+
+      renderLabelFreeSatelliteTiles();
+
+      if (camera && renderer) {
+        const pr = Math.min(window.devicePixelRatio, 1.5);
+        camera.aspect = aspect;
+        camera.updateProjectionMatrix();
+        renderer.setSize(width, height, false);
+        renderer.setPixelRatio(pr);
+
+        const dist = camera.position.z;
+        const vFov = THREE.MathUtils.degToRad(camera.fov);
+        halfH = Math.tan(vFov / 2) * dist;
+        halfW = halfH * aspect;
+
+        if (meteorEmbersMat) meteorEmbersMat.uniforms.uPixelRatio.value = pr;
+        if (starfieldMat) starfieldMat.uniforms.uPixelRatio.value = pr;
+        if (debrisMat) debrisMat.uniforms.uPixelRatio.value = pr;
+        if (aftermathSparksMat) aftermathSparksMat.uniforms.uPixelRatio.value = pr;
+        if (aftermathSmokeMat) aftermathSmokeMat.uniforms.uPixelRatio.value = pr;
+      }
+
+      // Stage 0: Deep Space -> Earth (upper-left to Earth's upper-left atmospheric limb)
+      const earthOffsetX = Math.min(halfW * 0.42, 7.6);
+      const earthOffsetY = -Math.min(halfH * 0.34, 3.8);
+      earthBasePos.set(earthOffsetX, earthOffsetY, -4.5);
+      if (earthGroup) {
+        earthGroup.position.copy(earthBasePos);
+        const earthScale = Math.max(0.75, Math.min(1.15, Math.min(halfW, halfH) / 8.5));
+        earthGroup.scale.setScalar(earthScale);
+      }
+      spaceStartPos.set(-halfW * 1.05, halfH * 0.92, 1.5);
+      spaceEntryPos.set(earthOffsetX - 3.6, earthOffsetY + 2.6, -0.5);
+
+      // Stage 1: Satellite -> Left-hand roadside landing patch
+      satStartPos.set(halfW * 0.95, halfH * 1.02, 2.5);
+      satTargetPos.set(-halfW * 0.16, -halfH * 0.04, 0.0);
+
+      // Stage 2 & 3: Street View facing left -> Steep descent to open roadside patch
+      svStartPos.set(halfW * 0.78, halfH * 1.15, -3.0);
+      svImpactPos.set(-halfW * 0.16, -halfH * 0.44, 0.0);
+
+      if (impactGroup) {
+        impactGroup.position.copy(svImpactPos);
+        const craterScale = Math.max(0.75, Math.min(1.15, halfW / 12.5));
+        impactGroup.scale.setScalar(craterScale);
+      }
+    }
+
+    function initThree() {
+      try {
+        scene = new THREE.Scene();
+
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        camera = new THREE.PerspectiveCamera(45, width / Math.max(height, 1), 0.1, 300);
+        camera.position.set(0, 0, 22);
+
+        renderer = new THREE.WebGLRenderer({
+          canvas: webglCanvas,
+          alpha: true,
+          antialias: false,
+          powerPreference: 'high-performance'
+        });
+        renderer.setClearColor(0x000000, 0);
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.0;
+
+        buildSpaceAndEarth();
+        buildMeteorAssembly();
+        buildImpactAndCrater();
+        updateResponsiveTrajectories();
+      } catch (err) {
+        console.error('WebGL initialization failed:', err);
+        showToast('WebGL unavailable on this device');
+      }
+    }
+
+    // =========================================================================
+    // 4. OPTIONAL GOOGLE MAPS JS API INTEGRATION (100% LABEL-FREE)
+    // =========================================================================
+    function initNativeGoogleMaps() {
+      try {
+        satPreviewFrame.classList.add('hidden');
+        svPreviewFrame.classList.add('hidden');
+        satApiContainer.classList.remove('hidden');
+        svApiContainer.classList.remove('hidden');
+
+        // Pure label-free, pin-free satellite map
+        new google.maps.Map(satApiContainer, {
+          center: SAT_TARGET,
+          zoom: 19,
+          mapTypeId: 'satellite',
+          disableDefaultUI: true,
+          clickableIcons: false,
+          gestureHandling: 'none',
+          styles: [
+            { elementType: 'labels', stylers: [{ visibility: 'off' }] },
+            { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+            { featureType: 'transit', stylers: [{ visibility: 'off' }] },
+            { featureType: 'road', elementType: 'labels', stylers: [{ visibility: 'off' }] }
+          ]
+        });
+
+        // Clean Street View panorama facing left-hand landing area
+        new google.maps.StreetViewPanorama(svApiContainer, {
+          position: ROAD_SPOT,
+          pov: { heading: SV_HEADING, pitch: SV_PITCH },
+          zoom: 1,
+          disableDefaultUI: true,
+          linksControl: false,
+          clickToGo: true,
+          motionTracking: false
+        });
+
+        showToast('Google Maps JS API enabled');
+      } catch (err) {
+        console.error('Google Maps API init error:', err);
+        usePreviewMode();
+        showToast('Reverted to Free Preview Mode');
+      }
+    }
+
+    function loadGoogleMapsApi(apiKey) {
+      if (mapsApiLoaded && activeApiKey === apiKey && window.google && window.google.maps) {
+        initNativeGoogleMaps();
+        return;
+      }
+
+      window.gm_authFailure = () => {
+        showToast('Invalid Google Maps API key — using Preview Mode');
+        usePreviewMode();
+      };
+
+      window.__onMeteorMapsReady = () => {
+        mapsApiLoaded = true;
+        activeApiKey = apiKey;
+        initNativeGoogleMaps();
+      };
+
+      const oldScript = document.getElementById('meteor-gmaps-sdk');
+      if (oldScript) oldScript.remove();
+
+      const script = document.createElement('script');
+      script.id = 'meteor-gmaps-sdk';
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&callback=__onMeteorMapsReady`;
+      script.async = true;
+      script.defer = true;
+      script.onerror = () => {
+        showToast('Could not load Maps JS API — using Preview Mode');
+        usePreviewMode();
+      };
+      document.head.appendChild(script);
+    }
+
+    function usePreviewMode() {
+      satApiContainer.classList.add('hidden');
+      svApiContainer.classList.add('hidden');
+      satPreviewFrame.classList.remove('hidden');
+      svPreviewFrame.classList.remove('hidden');
+      renderLabelFreeSatelliteTiles();
+    }
+
+    // =========================================================================
+    // 5. SEQUENCE CONTROLLER & STAGE TRANSITIONS
+    // =========================================================================
+    function updateStageButtons() {
+      const buttons = [
+        [btnStageFull, 'full'],
+        [btnStageSpace, 'space'],
+        [btnStageSat, 'satellite'],
+        [btnStageSv, 'streetview']
+      ];
+      for (const [btn, mode] of buttons) {
+        if (stageMode === mode) {
+          btn.className = 'rounded-full px-2.5 py-2 text-xs font-medium transition bg-white text-neutral-950';
+        } else {
+          btn.className = 'rounded-full px-2.5 py-2 text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10';
+        }
+      }
+    }
+
+    function setLayerVisibility(activeStage) {
+      // activeStage: 'space' | 'satellite' | 'streetview'
+      if (activeStage === 'space') {
+        spaceLayer.classList.remove('opacity-0');
+        spaceLayer.classList.add('opacity-100');
+        satelliteLayer.classList.remove('opacity-100');
+        satelliteLayer.classList.add('opacity-0', 'pointer-events-none');
+        streetviewLayer.classList.remove('opacity-100');
+        streetviewLayer.classList.add('opacity-0', 'pointer-events-none');
+        webglCanvas.style.pointerEvents = 'auto';
+      } else if (activeStage === 'satellite') {
+        spaceLayer.classList.remove('opacity-100');
+        spaceLayer.classList.add('opacity-0');
+        satelliteLayer.classList.remove('opacity-0', 'pointer-events-none');
+        satelliteLayer.classList.add('opacity-100');
+        streetviewLayer.classList.remove('opacity-100');
+        streetviewLayer.classList.add('opacity-0', 'pointer-events-none');
+        webglCanvas.style.pointerEvents = 'auto';
+      } else {
+        spaceLayer.classList.remove('opacity-100');
+        spaceLayer.classList.add('opacity-0');
+        satelliteLayer.classList.remove('opacity-100');
+        satelliteLayer.classList.add('opacity-0', 'pointer-events-none');
+        streetviewLayer.classList.remove('opacity-0', 'pointer-events-none');
+        streetviewLayer.classList.add('opacity-100');
+      }
+    }
+
+    function restartSequence(mode = stageMode) {
+      stageMode = mode;
+      impactTriggered = false;
+      updateStageButtons();
+
+      skyGlowOverlay.style.opacity = '0';
+      entryFlashOverlay.style.opacity = '0';
+      impactFlashOverlay.style.opacity = '0';
+      stageViewport.style.transform = 'translate3d(0, 0, 0) scale(1)';
+
+      if (impactGroup) impactGroup.visible = false;
+      if (meteorGroup) meteorGroup.visible = true;
+
+      if (mode === 'full' || mode === 'space') {
+        seqTime = 0;
+        setLayerVisibility('space');
+      } else if (mode === 'satellite') {
+        seqTime = STAGE0_END;
+        setLayerVisibility('satellite');
+      } else if (mode === 'streetview') {
+        seqTime = STAGE1_END;
+        setLayerVisibility('streetview');
+      }
+    }
+
+    function setMeteorOpacity(alpha) {
+      const a = Math.max(0, Math.min(1, alpha));
+      if (meteorMaterial) meteorMaterial.uniforms.uOpacity.value = a;
+      if (bowShockMaterial) bowShockMaterial.uniforms.uOpacity.value = a;
+      if (coreTailMaterial) coreTailMaterial.uniforms.uOpacity.value = a;
+      if (fireTailMaterial) fireTailMaterial.uniforms.uOpacity.value = a;
+      if (ionTailMaterial) ionTailMaterial.uniforms.uOpacity.value = a;
+      if (meteorEmbersMat) meteorEmbersMat.uniforms.uOpacity.value = a;
+      if (wakeFlareSprite) wakeFlareSprite.material.opacity = 0.9 * a;
+      if (frontGlowSprite) frontGlowSprite.material.opacity = 0.78 * a;
+    }
+
+    // =========================================================================
+    // 6. MAIN ANIMATION LOOP (SPACE -> SATELLITE -> STREET VIEW -> IMPACT)
+    // =========================================================================
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min(clock.getDelta(), 0.05);
+      simTime += dt;
+      seqTime += dt;
+
+      // Loop single-stage previews cleanly if user locked on Space or Satellite
+      if (stageMode === 'space' && seqTime >= STAGE0_END) {
+        seqTime = 0;
+      } else if (stageMode === 'satellite' && seqTime >= STAGE1_END) {
+        seqTime = STAGE0_END;
+      }
+
+      let shakeAmp = 0;
+      let zoomBoost = 1.0;
+
+      // Update shared shader clocks
+      if (meteorMaterial) meteorMaterial.uniforms.uTime.value = simTime;
+      if (bowShockMaterial) bowShockMaterial.uniforms.uTime.value = simTime;
+      if (coreTailMaterial) coreTailMaterial.uniforms.uTime.value = simTime;
+      if (fireTailMaterial) fireTailMaterial.uniforms.uTime.value = simTime;
+      if (ionTailMaterial) ionTailMaterial.uniforms.uTime.value = simTime;
+      if (meteorEmbersMat) meteorEmbersMat.uniforms.uTime.value = simTime;
+      if (starfieldMat) starfieldMat.uniforms.uTime.value = simTime;
+      if (earthMaterial) earthMaterial.uniforms.uTime.value = simTime;
+
+      // Slow continuous tumble on meteor stone & Earth rotation
+      if (meteorMesh) {
+        meteorMesh.rotation.x += dt * 0.45;
+        meteorMesh.rotation.y += dt * 0.65;
+      }
+      if (earthMesh) {
+        earthMesh.rotation.y += dt * 0.045;
+      }
+
+      // -----------------------------------------------------------------------
+      // STAGE 0: DEEP SPACE -> EARTH ATMOSPHERIC ENTRY (0s .. STAGE0_END)
+      // -----------------------------------------------------------------------
+      if (seqTime < STAGE0_END) {
+        setLayerVisibility('space');
+        const t = Math.min(1, seqTime / STAGE0_END);
+        const eased = Math.pow(t, 1.35);
+
+        if (spaceGroup) spaceGroup.visible = true;
+        if (impactGroup) impactGroup.visible = false;
+        if (meteorGroup) meteorGroup.visible = true;
+
+        // Position & orient meteor streaking from upper-left space into Earth
+        tempPos.lerpVectors(spaceStartPos, spaceEntryPos, eased);
+        tempDir.subVectors(spaceEntryPos, spaceStartPos).normalize();
+        meteorGroup.position.copy(tempPos);
+        meteorGroup.quaternion.setFromUnitVectors(xAxis, tempDir);
+        if (meteorMaterial) meteorMaterial.uniforms.uTravelDir.value.copy(tempDir);
+
+        // Shrink slightly as it dives toward Earth's limb
+        const mScale = 0.62 * (1.0 - eased * 0.45);
+        meteorGroup.scale.setScalar(mScale);
+
+        const fadeIn = Math.min(1, t / 0.08);
+        setMeteorOpacity(fadeIn);
+
+        // Cast live fiery light onto 3D Earth
+        const mPower = 0.8 + eased * 2.2;
+        if (earthMaterial) {
+          earthMaterial.uniforms.uMeteorPos.value.copy(tempPos);
+          earthMaterial.uniforms.uMeteorPower.value = mPower;
+          earthMaterial.uniforms.uOpacity.value = 1.0;
+        }
+        if (atmoMaterial) {
+          atmoMaterial.uniforms.uMeteorPos.value.copy(tempPos);
+          atmoMaterial.uniforms.uMeteorPower.value = mPower;
+          atmoMaterial.uniforms.uOpacity.value = 1.0;
+        }
+        if (starfieldMat) starfieldMat.uniforms.uOpacity.value = 1.0;
+
+        // Atmospheric entry flash right before diving into Satellite view
+        const entryFlash = t > 0.80 ? Math.sin(((t - 0.80) / 0.20) * Math.PI * 0.5) : 0;
+        entryFlashOverlay.style.opacity = String(entryFlash * 0.92);
+        skyGlowOverlay.style.opacity = '0';
+        impactFlashOverlay.style.opacity = '0';
+
+        shakeAmp = t > 0.65 ? (t - 0.65) * 9.0 : 0;
+        zoomBoost = 1.0 + Math.pow(t, 3.0) * 0.08;
+      }
+      // -----------------------------------------------------------------------
+      // STAGE 1: SATELLITE TARGET APPROACH (STAGE0_END .. STAGE1_END)
+      // -----------------------------------------------------------------------
+      else if (seqTime < STAGE1_END) {
+        setLayerVisibility('satellite');
+        const t = (seqTime - STAGE0_END) / (STAGE1_END - STAGE0_END);
+        const eased = Math.pow(t, 1.25);
+
+        if (spaceGroup) spaceGroup.visible = false;
+        if (impactGroup) impactGroup.visible = false;
+        if (meteorGroup) meteorGroup.visible = true;
+
+        // Fade out atmospheric entry flash cleanly
+        const postFlash = Math.max(0, 1.0 - t / 0.22);
+        entryFlashOverlay.style.opacity = String(postFlash * 0.88);
+        skyGlowOverlay.style.opacity = '0';
+        impactFlashOverlay.style.opacity = '0';
+
+        // Meteor streaks diagonally across pure satellite view toward left-hand roadside
+        tempPos.lerpVectors(satStartPos, satTargetPos, eased);
+        tempDir.subVectors(satTargetPos, satStartPos).normalize();
+        meteorGroup.position.copy(tempPos);
+        meteorGroup.quaternion.setFromUnitVectors(xAxis, tempDir);
+        if (meteorMaterial) meteorMaterial.uniforms.uTravelDir.value.copy(tempDir);
+
+        // Scales down slightly as it descends closer to rooftops & road
+        const mScale = 0.72 * (1.0 - eased * 0.36);
+        meteorGroup.scale.setScalar(mScale);
+        setMeteorOpacity(1.0);
+
+        // Subtle progressive zoom into the target area on satellite imagery
+        zoomBoost = 1.0 + eased * 0.14;
+        shakeAmp = eased * 5.0;
+      }
+      // -----------------------------------------------------------------------
+      // STAGE 2: STREET VIEW STEEP DESCENT (STAGE1_END .. STAGE2_END)
+      // -----------------------------------------------------------------------
+      else if (seqTime < STAGE2_END) {
+        setLayerVisibility('streetview');
+        webglCanvas.style.pointerEvents = 'auto';
+
+        const t = (seqTime - STAGE1_END) / (STAGE2_END - STAGE1_END);
+        const eased = Math.pow(t, 1.65);
+
+        if (spaceGroup) spaceGroup.visible = false;
+        if (impactGroup) impactGroup.visible = false;
+        if (meteorGroup) meteorGroup.visible = true;
+
+        entryFlashOverlay.style.opacity = '0';
+        impactFlashOverlay.style.opacity = '0';
+
+        // Steep dramatic descent from upper-right sky onto the left-hand open roadside patch
+        tempPos.lerpVectors(svStartPos, svImpactPos, eased);
+        tempDir.subVectors(svImpactPos, svStartPos).normalize();
+        meteorGroup.position.copy(tempPos);
+        meteorGroup.quaternion.setFromUnitVectors(xAxis, tempDir);
+        if (meteorMaterial) meteorMaterial.uniforms.uTravelDir.value.copy(tempDir);
+
+        // Grows larger as it hurtles toward the foreground
+        const mScale = 0.34 + eased * 0.76;
+        meteorGroup.scale.setScalar(mScale);
+        setMeteorOpacity(1.0);
+
+        // Intensifying orange atmospheric glow & building ground rumble
+        skyGlowOverlay.style.opacity = String(0.15 + Math.pow(t, 1.4) * 0.85);
+        shakeAmp = Math.pow(t, 2.0) * 14.0;
+        zoomBoost = 1.0 + eased * 0.04;
+      }
+      // -----------------------------------------------------------------------
+      // STAGE 3: GROUND IMPACT, SHOCKWAVE & PERSISTENT SMOKING CRATER
+      // -----------------------------------------------------------------------
+      else {
+        setLayerVisibility('streetview');
+        const age = seqTime - STAGE2_END;
+
+        if (!impactTriggered) {
+          impactTriggered = true;
+          if (impactGroup) impactGroup.visible = true;
+          if (meteorGroup) meteorGroup.visible = false;
+        }
+        if (spaceGroup) spaceGroup.visible = false;
+
+        // Update crater, shockwave, debris & rising smoke/sparks
+        if (craterMaterial) {
+          craterMaterial.uniforms.uTime.value = simTime;
+          craterMaterial.uniforms.uAge.value = age;
+        }
+        if (shockwaveMaterial) {
+          shockwaveMaterial.uniforms.uAge.value = age;
+        }
+        if (debrisMat) {
+          debrisMat.uniforms.uAge.value = age;
+        }
+        if (aftermathSparksMat) {
+          aftermathSparksMat.uniforms.uTime.value = simTime;
+          aftermathSparksMat.uniforms.uAge.value = age;
+        }
+        if (aftermathSmokeMat) {
+          aftermathSmokeMat.uniforms.uTime.value = simTime;
+          aftermathSmokeMat.uniforms.uAge.value = age;
+        }
+
+        // Core touchdown flare decays smoothly over 1.2s
+        if (impactFlareSprite) {
+          const flareFade = Math.max(0, 1.0 - age / 1.2);
+          impactFlareSprite.material.opacity = flareFade * flareFade;
+          const flareScale = 3.5 + (1.0 - flareFade) * 12.0;
+          impactFlareSprite.scale.set(flareScale, flareScale, 1);
+        }
+
+        // Blinding white-orange screen flash immediately on touchdown
+        const flashDecay = Math.max(0, 1.0 - age / 0.85);
+        impactFlashOverlay.style.opacity = String(flashDecay * flashDecay * 0.96);
+
+        // Residual warm orange glow in sky fades down to subtle ambient heat
+        const glowFade = Math.max(0.12, 1.0 - age / 3.5);
+        skyGlowOverlay.style.opacity = String(glowFade * 0.65);
+
+        // Strong impact shockwave camera shake decaying over 1.6s
+        shakeAmp = Math.max(0, 1.0 - age / 1.6) * 26.0;
+        zoomBoost = 1.0;
+
+        // Release pointer events once impact settles so user can freely pan/walk in Street View
+        if (seqTime >= SETTLE_TIME) {
+          webglCanvas.style.pointerEvents = 'none';
+        }
+      }
+
+      // Apply kinetic screen shake & subtle zoom to the unified stage viewport
+      if (shakeAmp > 0.05 || Math.abs(zoomBoost - 1.0) > 0.001) {
+        const sx = (Math.sin(simTime * 57.0) + Math.cos(simTime * 83.0)) * shakeAmp * 0.5;
+        const sy = (Math.cos(simTime * 61.0) + Math.sin(simTime * 79.0)) * shakeAmp * 0.5;
+        stageViewport.style.transform = `translate3d(${sx.toFixed(2)}px, ${sy.toFixed(2)}px, 0) scale(${zoomBoost.toFixed(4)})`;
+      } else {
+        stageViewport.style.transform = 'translate3d(0, 0, 0) scale(1)';
+      }
+
+      if (renderer && scene && camera) {
+        renderer.render(scene, camera);
+      }
+    }
+
+    // =========================================================================
+    // 7. UI EVENT BINDINGS & STARTUP
+    // =========================================================================
+    function bindUI() {
+      btnReplay.addEventListener('click', () => restartSequence(stageMode));
+      btnStageFull.addEventListener('click', () => restartSequence('full'));
+      btnStageSpace.addEventListener('click', () => restartSequence('space'));
+      btnStageSat.addEventListener('click', () => restartSequence('satellite'));
+      btnStageSv.addEventListener('click', () => restartSequence('streetview'));
+
+      // Optional Google Maps JS API Modal
+      btnSettings.addEventListener('click', () => {
+        apiKeyInput.value = localStorage.getItem(STORAGE_KEY) || '';
+        apiModal.classList.remove('hidden');
+        setTimeout(() => apiKeyInput.focus(), 40);
+      });
+
+      btnCloseModal.addEventListener('click', () => {
+        apiModal.classList.add('hidden');
+      });
+
+      apiModal.addEventListener('click', (e) => {
+        if (e.target === apiModal) apiModal.classList.add('hidden');
+      });
+
+      btnUsePreview.addEventListener('click', () => {
+        localStorage.removeItem(STORAGE_KEY);
+        usePreviewMode();
+        apiModal.classList.add('hidden');
+        showToast('Switched to Free Preview Mode');
+      });
+
+      apiKeyForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const key = apiKeyInput.value.trim();
+        if (!key) {
+          showToast('Please enter a valid API key');
+          return;
+        }
+        localStorage.setItem(STORAGE_KEY, key);
+        apiModal.classList.add('hidden');
+        loadGoogleMapsApi(key);
+      });
+
+      // Hide / Show Controls Pill
+      btnHideUi.addEventListener('click', () => {
+        uiPill.classList.add('opacity-0', 'translate-y-4', 'pointer-events-none');
+        btnShowUi.classList.remove('opacity-0', 'pointer-events-none');
+      });
+
+      btnShowUi.addEventListener('click', () => {
+        uiPill.classList.remove('opacity-0', 'translate-y-4', 'pointer-events-none');
+        btnShowUi.classList.add('opacity-0', 'pointer-events-none');
+      });
+
+      window.addEventListener('resize', updateResponsiveTrajectories);
+    }
+
+    window.addEventListener('load', () => {
+      initThree();
+      bindUI();
+
+      // Auto-load saved Google Maps JS API key if previously configured
+      const savedKey = localStorage.getItem(STORAGE_KEY);
+      if (savedKey) {
+        loadGoogleMapsApi(savedKey);
+      }
+
+      restartSequence('full');
+      animate();
+    });
+  </script>
+</body>
+</html>
