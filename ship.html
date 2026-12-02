@@ -1,0 +1,3171 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>WAYFARER Deep-Space Ring-Ship — Hollywood VFX 3D Simulation &amp; Orbital Strike</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #03060c;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    input[type="range"].bh-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      outline: none;
+      transition: background 0.2s ease;
+    }
+    input[type="range"].bh-slider:hover {
+      background: rgba(255, 255, 255, 0.26);
+    }
+    input[type="range"].bh-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #f97316;
+      border: 2px solid #fff7ed;
+      box-shadow: 0 0 12px rgba(249, 115, 22, 0.9);
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    input[type="range"].bh-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      box-shadow: 0 0 16px rgba(251, 146, 60, 1);
+    }
+    input[type="range"].bh-slider.jet-slider::-webkit-slider-thumb {
+      background: #38bdf8;
+      border: 2px solid #f0f9ff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.95);
+    }
+    input[type="range"].bh-slider::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #f97316;
+      border: 2px solid #fff7ed;
+      box-shadow: 0 0 12px rgba(249, 115, 22, 0.9);
+      cursor: pointer;
+    }
+    .glass-panel {
+      background: rgba(7, 11, 22, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+    .preset-btn, .mode-btn {
+      transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .preset-btn.active, .mode-btn.active {
+      background: rgba(14, 116, 144, 0.45);
+      border-color: rgba(56, 189, 248, 0.85);
+      color: #fff;
+      box-shadow: 0 0 15px rgba(56, 189, 248, 0.35);
+    }
+    @keyframes pulse-alert {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.55; transform: scale(0.98); }
+    }
+    .missile-alert {
+      animation: pulse-alert 0.45s infinite ease-in-out;
+    }
+    /* Pure Cinematic Opening Mode — hide all debug/simulation HUD unless ?hud=1 */
+    body:not(.show-sim-hud) header,
+    body:not(.show-sim-hud) #flight-banner,
+    body:not(.show-sim-hud) #control-panel,
+    body:not(.show-sim-hud) #sim-legend-bar {
+      display: none !important;
+    }
+    #ship-exit-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 65;
+      background: #02040a;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.72s ease-in-out;
+    }
+    #ship-exit-overlay.active {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body class="text-slate-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- WebGL Viewport -->
+  <div id="canvas-container" aria-label="Interactive 3D WAYFARER Ring-Ship Deep Space Simulation"></div>
+  <div id="ship-exit-overlay"></div>
+
+  <!-- Top Telemetry & Scene Switcher Bar -->
+  <header class="fixed top-0 left-0 right-0 z-20 pointer-events-none p-3 sm:p-5 flex flex-wrap items-start justify-between gap-3">
+    <div class="glass-panel rounded-2xl px-4 py-3 pointer-events-auto flex flex-wrap items-center gap-3.5 max-w-full">
+      <div class="relative flex items-center justify-center w-9 h-9 rounded-full bg-slate-950 border border-cyan-400/60 shadow-[0_0_18px_rgba(56,189,248,0.55)] shrink-0">
+        <div class="w-5 h-5 rounded-full border-2 border-cyan-300 flex items-center justify-center">
+          <div class="w-2 h-2 rounded-full bg-amber-300 shadow-[0_0_8px_#fbbf24]"></div>
+        </div>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 id="sim-title" class="text-sm sm:text-base font-semibold tracking-tight text-white truncate">U.S.S. WAYFARER — Concentric Ring-Ship &amp; Orbital Strike</h1>
+          <span id="status-badge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono-tech uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">DEEP SPACE CRUISE</span>
+        </div>
+        <p class="text-[11px] text-slate-300/80 truncate">Weathered titanium rings • Dual solar panel arrays • 4 radial spokes &amp; central dome • Cyan ion nebula</p>
+      </div>
+
+      <!-- Mode Switcher (Spaceship Default vs Meteor vs Black Hole) -->
+      <div class="flex items-center gap-1 bg-slate-950/80 p-1 rounded-xl border border-slate-800 ml-auto sm:ml-2">
+        <button id="mode-spaceship" type="button" data-mode="spaceship" class="mode-btn active px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-100 border border-transparent">
+          3D Spaceship
+        </button>
+        <button id="mode-meteor" type="button" data-mode="meteor" class="mode-btn px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-400 hover:text-slate-200 border border-transparent">
+          Blazing Meteor
+        </button>
+        <button id="mode-blackhole" type="button" data-mode="blackhole" class="mode-btn px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-400 hover:text-slate-200 border border-transparent">
+          Black Hole (Turbo)
+        </button>
+      </div>
+    </div>
+
+    <!-- Right Top Action Controls -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <div class="glass-panel rounded-xl px-3 py-2 hidden md:flex items-center gap-4 text-xs font-mono-tech">
+        <div>
+          <span id="telemetry-label-1" class="text-slate-400 block text-[10px]">DISTANCE FLOWN</span>
+          <span id="telemetry-val-1" class="text-cyan-300">0 / 260 m</span>
+        </div>
+        <div class="h-6 w-px bg-slate-800"></div>
+        <div>
+          <span id="telemetry-label-2" class="text-slate-400 block text-[10px]">HULL INTEGRITY</span>
+          <span id="readout-spin" class="text-emerald-400">100%</span>
+        </div>
+        <div class="h-6 w-px bg-slate-800"></div>
+        <div>
+          <span class="text-slate-400 block text-[10px]">FPS</span>
+          <span id="readout-fps" class="text-emerald-400">60</span>
+        </div>
+      </div>
+
+      <button id="btn-toggle-hud" type="button" class="glass-panel rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-200 hover:text-white hover:border-cyan-400/50 transition flex items-center gap-2" title="Toggle Controls Panel">
+        <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+        <span id="label-toggle-hud">Hide Controls</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Center-Top Flight Progress & Missile Alert Banner (Spaceship Mode) -->
+  <div id="flight-banner" class="fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 z-10 pointer-events-none w-72 sm:w-96 transition-opacity duration-300">
+    <div class="glass-panel rounded-xl px-4 py-2.5">
+      <div class="flex items-center justify-between text-[11px] font-mono-tech mb-1.5">
+        <span id="phase-text" class="text-cyan-300 font-semibold">PHASE 1: WAYFARER CRUISING DEEP SPACE</span>
+        <span id="progress-pct" class="text-slate-300">0%</span>
+      </div>
+      <div class="w-full h-2 bg-slate-900/90 rounded-full overflow-hidden border border-slate-700/60">
+        <div id="progress-bar" class="h-full bg-gradient-to-r from-cyan-400 via-blue-500 to-orange-500 transition-all duration-75" style="width: 0%"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Interactive Control Panel -->
+  <aside id="control-panel" class="fixed bottom-3 right-3 left-3 sm:left-auto sm:bottom-5 sm:right-5 z-20 sm:w-96 max-h-[82vh] overflow-y-auto glass-panel rounded-2xl p-4 sm:p-5 transition-all duration-300">
+    <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-800/80">
+      <div>
+        <h2 id="panel-heading" class="text-xs font-semibold uppercase tracking-wider text-cyan-400">WAYFARER Ring-Ship &amp; VFX Controls</h2>
+        <p class="text-[11px] text-slate-400 mt-0.5">Concentric solar rings, stenciled hull &amp; volumetric blast</p>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-pause" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          Pause
+        </button>
+        <button id="btn-reset" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/90 hover:bg-cyan-950/60 text-cyan-300 border border-cyan-500/30 transition">
+          Reset
+        </button>
+      </div>
+    </div>
+
+    <!-- Action Trigger Buttons for Spaceship Mode -->
+    <div id="ship-action-bar" class="grid grid-cols-2 gap-2 mb-3.5">
+      <button id="btn-fire-missile" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 text-white shadow-[0_0_16px_rgba(249,115,22,0.55)] transition flex items-center justify-center gap-1.5">
+        <span>🚀 Fire Missile Now</span>
+      </button>
+      <button id="btn-respawn-ship" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 transition flex items-center justify-center gap-1.5">
+        <span>↺ Respawn &amp; Fly</span>
+      </button>
+    </div>
+
+    <!-- Sliders Container -->
+    <div class="space-y-3.5">
+      <!-- 1. Ship Flight & Ring Spin Speed -->
+      <div>
+        <div class="flex justify-between items-center text-xs mb-1">
+          <label for="slider-rotation" class="font-medium text-slate-200 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+            <span id="label-slider-1">Spaceship Flight &amp; Ring Spin</span>
+          </label>
+          <span id="val-rotation" class="font-mono-tech text-cyan-300 text-[11px]">1.00×</span>
+        </div>
+        <input id="slider-rotation" type="range" min="0.2" max="3.0" step="0.05" value="1.0" class="bh-slider jet-slider" />
+      </div>
+
+      <!-- 2. Intercept Distance / Bow Shock / Gravity -->
+      <div>
+        <div class="flex justify-between items-center text-xs mb-1">
+          <label for="slider-gravity" class="font-medium text-slate-200 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span id="label-slider-2">Travel Distance Before Missile</span>
+          </label>
+          <span id="val-gravity" class="font-mono-tech text-amber-300 text-[11px]">260 m</span>
+        </div>
+        <input id="slider-gravity" type="range" min="0.3" max="2.5" step="0.05" value="1.0" class="bh-slider" />
+      </div>
+
+      <!-- 3. Missile Speed / Jet Emission -->
+      <div>
+        <div class="flex justify-between items-center text-xs mb-1">
+          <label for="slider-jet" class="font-medium text-slate-200 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-orange-500 shadow-[0_0_8px_#f97316]"></span>
+            <span id="label-slider-3">Missile Homing Velocity</span>
+          </label>
+          <span id="val-jet" class="font-mono-tech text-orange-300 text-[11px]">1.25×</span>
+        </div>
+        <input id="slider-jet" type="range" min="0.4" max="2.5" step="0.05" value="1.25" class="bh-slider" />
+      </div>
+
+      <!-- 4. Explosion & Debris Shards / Particle Density -->
+      <div>
+        <div class="flex justify-between items-center text-xs mb-1">
+          <label for="slider-density" class="font-medium text-slate-200 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-red-500"></span>
+            <span id="label-slider-4">Fireball Scale &amp; Ring Debris</span>
+          </label>
+          <span id="val-density" class="font-mono-tech text-orange-300 text-[11px]">1.30×</span>
+        </div>
+        <input id="slider-density" type="range" min="0.4" max="2.0" step="0.05" value="1.30" class="bh-slider" />
+      </div>
+    </div>
+
+    <!-- Camera & Orientation Presets -->
+    <div class="mt-4 pt-3.5 border-t border-slate-800/80">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Camera Vantage Presets</span>
+        <div class="flex items-center gap-3">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+            <input id="toggle-sfx" type="checkbox" checked class="rounded bg-slate-800 border-slate-600 text-cyan-500 focus:ring-0" />
+            <span>SFX</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+            <input id="toggle-autoorbit" type="checkbox" class="rounded bg-slate-800 border-slate-600 text-cyan-500 focus:ring-0" />
+            <span>Auto-Orbit</span>
+          </label>
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-1.5">
+        <button type="button" data-preset="reference" class="preset-btn active px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-900/80 border border-slate-700/80 text-slate-300 hover:text-white">
+          Reference Tilt
+        </button>
+        <button type="button" data-preset="edge" class="preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-900/80 border border-slate-700/80 text-slate-300 hover:text-white">
+          Einstein Lensing
+        </button>
+        <button type="button" data-preset="polar" class="preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-900/80 border border-slate-700/80 text-stone-300 hover:text-white">
+          Polar Jet Cone
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Subtle Bottom-Left Legend -->
+  <div id="sim-legend-bar" class="fixed bottom-4 left-4 z-10 pointer-events-none hidden lg:flex items-center gap-3 glass-panel rounded-xl px-3.5 py-2 text-[11px] text-slate-300">
+    <span class="flex items-center gap-1.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-slate-300 border border-amber-400 inline-block"></span>
+      "WAYFARER" Titanium Hull &amp; Amber Decks
+    </span>
+    <span class="text-slate-600">•</span>
+    <span class="flex items-center gap-1.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-blue-800 border border-sky-300 inline-block"></span>
+      Concentric Photovoltaic Solar Arrays
+    </span>
+    <span class="text-slate-600">•</span>
+    <span class="flex items-center gap-1.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block"></span>
+      Cyan Ion Drive Nebula &amp; Volumetric Blast
+    </span>
+  </div>
+
+  <script type="module">
+    import { createLandscapeGate } from './js/landscape-gate.js';
+    import { getMusicTime, getBeatPulse, navigateNextScene, notifySceneReady } from './js/beat-sync.js';
+
+    (function () {
+      'use strict';
+
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get('hud') === '1') {
+        document.body.classList.add('show-sim-hud');
+      }
+      const shipExitOverlay = document.getElementById('ship-exit-overlay');
+
+      // ============================================================================
+      // 1. GLOBAL SIMULATION STATE (DEFAULT = "WAYFARER" CONCENTRIC RING-SHIP)
+      //    Matches reference image_0abce0.jpg camera angle & lighting!
+      // ============================================================================
+      const DEFAULTS = {
+        mode: 'spaceship',
+        rotationSpeed: 1.00,
+        gravityWarp: 1.25,     // ~325 m (~3.7s) automated cruise before missile lock
+        jetEmission: 1.25,     // Missile homing speed
+        particleDensity: 1.30, // Fireball scale & ring debris density
+        // Camera angle matching image_0abce0.jpg: 3/4 elevated view looking down at ~29 degrees with slight left-to-right tilt
+        camTheta: 0.04,
+        camPhi: 0.49,
+        camDist: 9.8,
+        camRoll: -0.10,
+        panX: 0.0,
+        panY: -0.05
+      };
+
+      const state = {
+        mode: DEFAULTS.mode,
+        rotationSpeed: DEFAULTS.rotationSpeed,
+        gravityWarp: DEFAULTS.gravityWarp,
+        jetEmission: DEFAULTS.jetEmission,
+        particleDensity: DEFAULTS.particleDensity,
+        camTheta: DEFAULTS.camTheta,
+        camPhi: DEFAULTS.camPhi,
+        camDist: DEFAULTS.camDist,
+        camRoll: DEFAULTS.camRoll,
+        targetTheta: DEFAULTS.camTheta,
+        targetPhi: DEFAULTS.camPhi,
+        targetDist: DEFAULTS.camDist,
+        targetRoll: DEFAULTS.camRoll,
+        panX: DEFAULTS.panX,
+        panY: DEFAULTS.panY,
+        targetPanX: DEFAULTS.panX,
+        targetPanY: DEFAULTS.panY,
+        paused: false,
+        landscapeBlocked: false,
+        autoOrbit: false,
+        sfxEnabled: true,
+        simTime: 0.0,
+        jetTime: 0.0,
+
+        // Spaceship sequence state: 'cruising' -> 'missile_inbound' -> 'destroyed'
+        shipPhase: 'cruising',
+        distanceTraveled: 0.0,
+        targetDistance: 325.0,
+        explosionTimer: 0.0,
+        cameraShake: 0.0,
+        blastIntensity: 0.0,
+        meteorEjected: false,
+        redirectTriggered: false
+      };
+
+      // ============================================================================
+      // 2. SYNTHESIZED WEB AUDIO API SOUND EFFECTS
+      // ============================================================================
+      let audioCtx = null;
+      function ensureAudio() {
+        if (!state.sfxEnabled) return null;
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            try { audioCtx = new AudioContextClass(); } catch (e) { audioCtx = null; }
+          }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(function () {});
+        }
+        return audioCtx;
+      }
+
+      function playMissileLaunchSound() {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(1240, now);
+          osc.frequency.setValueAtTime(1560, now + 0.11);
+          osc.frequency.exponentialRampToValueAtTime(220, now + 0.70);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.70);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.72);
+        } catch (e) {}
+      }
+
+      function playExplosionSound() {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime;
+          const bufferSize = Math.floor(ctx.sampleRate * 1.8);
+          const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2.0 - 1.0) * Math.exp(-i / (ctx.sampleRate * 0.48));
+          }
+          const noise = ctx.createBufferSource();
+          noise.buffer = buffer;
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(880, now);
+          filter.frequency.exponentialRampToValueAtTime(65, now + 1.65);
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.34, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 1.75);
+
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          noise.start(now);
+
+          // Cinema IMAX sub-bass drop
+          const sub = ctx.createOscillator();
+          const subGain = ctx.createGain();
+          sub.type = 'sine';
+          sub.frequency.setValueAtTime(95, now);
+          sub.frequency.exponentialRampToValueAtTime(24, now + 1.2);
+          subGain.gain.setValueAtTime(0.38, now);
+          subGain.gain.exponentialRampToValueAtTime(0.001, now + 1.25);
+          sub.connect(subGain);
+          subGain.connect(ctx.destination);
+          sub.start(now);
+          sub.stop(now + 1.28);
+        } catch (e) {}
+      }
+
+      // ============================================================================
+      // 3. THREE.JS RENDERER & CAMERAS
+      // ============================================================================
+      const container = document.getElementById('canvas-container');
+      const SAFE_DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance',
+        alpha: false
+      });
+      renderer.setPixelRatio(SAFE_DPR);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.autoClear = false;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      container.appendChild(renderer.domElement);
+
+      const worldCamera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 300.0);
+      const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+      const quadVertexShader = `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }
+      `;
+
+      // ============================================================================
+      // 4. SCENE A: "WAYFARER" DEEP-SPACE CONCENTRIC RING-SHIP (Matches image_0abce0.jpg!)
+      //    - Deep-space starfield with luminous cyan-blue ion drive nebula plume behind
+      //      the left side of the saucer + warm rusty-orange Milky Way dust clouds in
+      //      upper-right & lower-left corners!
+      //    - High-resolution 2048x2048 procedural polar top-deck texture with radial
+      //      weathered titanium hull plating, rusty heat streaks, dark rectangular vent
+      //      apertures, dual concentric dark-blue photovoltaic solar panel grids with
+      //      silver cell busbars, and curved white "W A Y F A R E R" stenciled hull text!
+      //    - Open annular space gap between the inner ring and central command hub,
+      //      crossed by 4 heavy radial structural spoke tunnels!
+      //    - 4 tilted parabolic satellite dishes & docked utility shuttles!
+      // ============================================================================
+      const shipScene = new THREE.Scene();
+      const shipSkyScene = new THREE.Scene();
+
+      const shipSkyUniforms = {
+        uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+        uTime: { value: 0.0 },
+        uFlash: { value: 0.0 }
+      };
+
+      // 4A. Deep-Space Starfield, Cyan Ion Drive Plume & Cosmic Dust Nebula Sky Shader (matches image_0abce0.jpg!)
+      const shipSkyQuad = new THREE.Mesh(
+        new THREE.PlaneBufferGeometry(2, 2),
+        new THREE.ShaderMaterial({
+          vertexShader: quadVertexShader,
+          fragmentShader: `
+            precision highp float;
+            varying vec2 vUv;
+            uniform vec2 uResolution;
+            uniform float uTime;
+            uniform float uFlash;
+
+            float hash21(vec2 p) {
+              p = fract(p * vec2(123.34, 456.21));
+              p += dot(p, p + 45.32);
+              return fract(p.x * p.y);
+            }
+
+            float noise2(vec2 p) {
+              vec2 i = floor(p);
+              vec2 f = fract(p);
+              f = f * f * (3.0 - 2.0 * f);
+              return mix(
+                mix(hash21(i + vec2(0.0, 0.0)), hash21(i + vec2(1.0, 0.0)), f.x),
+                mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+                f.y
+              );
+            }
+
+            float fbmNebula(vec2 p) {
+              float v = 0.50 * noise2(p);
+              p = p * 2.07 + vec2(7.3, -4.8);
+              v += 0.28 * noise2(p);
+              p = p * 2.13 + vec2(-5.2, 8.9);
+              v += 0.14 * noise2(p);
+              p = p * 2.19 + vec2(3.7, 2.4);
+              v += 0.08 * noise2(p);
+              return v;
+            }
+
+            void main() {
+              vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution.xy) / uResolution.y;
+
+              // 1. Deep Obsidian-Midnight Space Backdrop (matches image_0abce0.jpg)
+              vec3 col = mix(vec3(0.008, 0.014, 0.028), vec3(0.022, 0.036, 0.068), smoothstep(-0.6, 0.7, uv.x * 0.5 + uv.y * 0.5));
+
+              // 2. Luminous Cyan-Blue Ion Thruster Nebula Plume Billowing on the Left Side (exact match to left of WAYFARER in image_0abce0.jpg!)
+              vec2 plumeCenter = vec2(-0.46, 0.04);
+              vec2 dp = (uv - plumeCenter) * vec2(1.15, 1.85);
+              float plumeDist = length(dp);
+              float nPlume1 = fbmNebula(uv * 4.5 + vec2(uTime * 0.06, -uTime * 0.02));
+              float nPlume2 = fbmNebula(uv * 9.0 - vec2(uTime * 0.09, 3.1));
+              float plumeCloud = exp(-plumeDist * 2.6) * smoothstep(0.22, 0.85, 0.6 * nPlume1 + 0.4 * nPlume2);
+              float plumeCore  = exp(-length((uv - vec2(-0.36, 0.05)) * vec2(1.4, 2.6)) * 4.2) * (0.5 + 0.6 * nPlume2);
+
+              vec3 cyanOuter = vec3(0.08, 0.46, 0.88);
+              vec3 cyanBright = vec3(0.42, 0.86, 1.00);
+              col += cyanOuter * plumeCloud * 1.45 + cyanBright * plumeCore * 1.35;
+
+              // 3. Upper-Right & Lower-Left Warm Rusty-Amber & Teal Milky Way Dust Clouds (matches upper-right nebula in image_0abce0.jpg!)
+              vec2 urDist = uv - vec2(0.56, 0.24);
+              float urMask = exp(-length(urDist * vec2(1.2, 1.6)) * 2.8);
+              float dustN1 = fbmNebula(uv * 5.2 + vec2(2.1, -1.7));
+              float dustN2 = fbmNebula(uv * 10.5 + vec2(-4.3, 5.2));
+              // Dark dust lanes carving through warm amber/teal nebula
+              float darkLane = smoothstep(0.32, 0.65, dustN2);
+              vec3 warmNebula = mix(vec3(0.68, 0.32, 0.14), vec3(0.28, 0.52, 0.72), dustN1);
+              col += warmNebula * urMask * darkLane * (0.45 + 0.65 * dustN1);
+
+              // Subtle lower-left rusty dust wisp
+              float llMask = exp(-length((uv - vec2(-0.55, -0.35)) * vec2(1.4, 1.8)) * 3.4);
+              col += vec3(0.52, 0.22, 0.12) * llMask * dustN1 * 0.42;
+
+              // 4. Multi-scale Crisp Pinpoint Starfield + Bright Blue/Gold Hero Stars
+              vec2 starGrid1 = floor(gl_FragCoord.xy / 2.0);
+              float s1 = hash21(starGrid1);
+              if (s1 > 0.9945) {
+                float b = (s1 - 0.9945) / 0.0055;
+                vec3 sCol = mix(vec3(0.75, 0.88, 1.0), vec3(1.0, 0.88, 0.72), hash21(starGrid1 + 19.3));
+                col += sCol * b * b * 1.35;
+              }
+
+              // A few prominent glowing star points with soft halos (like upper-left of image_0abce0.jpg)
+              vec2 heroStar1 = uv - vec2(-0.43, 0.25);
+              vec2 heroStar2 = uv - vec2(-0.62, 0.34);
+              vec2 heroStar3 = uv - vec2(0.52, 0.36);
+              col += vec3(0.78, 0.90, 1.0) * (exp(-length(heroStar1) * 110.0) * 1.6 + exp(-length(heroStar1) * 28.0) * 0.25);
+              col += vec3(0.85, 0.92, 1.0) * (exp(-length(heroStar2) * 130.0) * 1.3);
+              col += vec3(1.0, 0.86, 0.70) * (exp(-length(heroStar3) * 120.0) * 1.2);
+
+              // 5. Detonation Flash & Fireball Ambient Bounce
+              float blastGlow = exp(-length(uv - vec2(-0.08, 0.06)) * 2.2) * uFlash;
+              col += vec3(1.0, 0.45, 0.12) * blastGlow * 0.85;
+
+              gl_FragColor = vec4(col, 1.0);
+            }
+          `,
+          uniforms: shipSkyUniforms,
+          depthWrite: false,
+          depthTest: false
+        })
+      );
+      shipSkyScene.add(shipSkyQuad);
+
+      // ============================================================================
+      // 4B. PROCEDURAL 2048x2048 POLAR HULL, SOLAR GRID & "WAYFARER" TEXTURE
+      //     Generates the exact top/bottom deck visual details of image_0abce0.jpg:
+      //     - Weathered brushed-titanium/steel radial armor plates with dark panel seams
+      //     - Rusty-brown/amber thermal weathering streaks on the central dome & hull
+      //     - Dark rectangular exhaust/vent slots around the central dome base
+      //     - Dual concentric dark-blue photovoltaic solar panel arrays (rNorm 0.495..0.625
+      //       on the inner ring and rNorm 0.705..0.818 on the outer ring) with fine silver
+      //       cell subdivisions and radial module dividers
+      //     - Stenciled white block lettering "W A Y F A R E R" curved along the lower-right
+      //       outer saucer bevel!
+      // ============================================================================
+      function createWayfarerPolarTexture() {
+        const size = 2048;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const cx = size / 2;
+        const cy = size / 2;
+        const maxR = size * 0.5; // Maps to world radius R_MAX = 4.00
+
+        ctx.fillStyle = '#5a6370';
+        ctx.fillRect(0, 0, size, size);
+
+        // 1. Base Concentric Brushed Titanium / Weathered Steel Gradient
+        const baseGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxR);
+        baseGrad.addColorStop(0.00, '#8e96a0'); // Central apex dome
+        baseGrad.addColorStop(0.08, '#58606c'); // Apex seam
+        baseGrad.addColorStop(0.18, '#8a929c'); // Central command dome mid-slope
+        baseGrad.addColorStop(0.28, '#68707c'); // Central dome outer rim
+        baseGrad.addColorStop(0.33, '#2b313a'); // Edge of central hub
+        baseGrad.addColorStop(0.47, '#343b46'); // Inner ring inner lip
+        baseGrad.addColorStop(0.65, '#7c8490'); // Inner ring outer rim
+        baseGrad.addColorStop(0.68, '#282e38'); // Trench between inner & outer rings
+        baseGrad.addColorStop(0.82, '#8b939e'); // Outer bevel inner edge
+        baseGrad.addColorStop(0.91, '#9da5b0'); // Outer bevel main plating (where WAYFARER is painted)
+        baseGrad.addColorStop(0.97, '#646c78'); // Outer saucer rim lip
+        baseGrad.addColorStop(1.00, '#3a404a');
+        ctx.fillStyle = baseGrad;
+        ctx.fillRect(0, 0, size, size);
+
+        // 2. Individual Hull Armor Plates with Subtle Per-Plate Tone Variation & Weathering
+        function drawRadialArmorPlates(rInnerFrac, rOuterFrac, numSectors, baseLightness, variance) {
+          const rIn = rInnerFrac * maxR;
+          const rOut = rOuterFrac * maxR;
+          const dAngle = (Math.PI * 2) / numSectors;
+          for (let i = 0; i < numSectors; i++) {
+            const a0 = i * dAngle;
+            const a1 = (i + 1) * dAngle;
+            const pseudo = Math.sin(i * 12.9898 + rInnerFrac * 78.233) * 43758.5453;
+            const rand = pseudo - Math.floor(pseudo);
+            const shade = Math.round(baseLightness + (rand - 0.5) * variance);
+
+            // Slight warm/cool tint on weathered plates
+            const rCol = Math.min(255, shade + (rand > 0.78 ? 8 : 0));
+            const gCol = Math.min(255, shade + 3);
+            const bCol = Math.min(255, shade + (rand < 0.3 ? 10 : 6));
+
+            ctx.beginPath();
+            ctx.arc(cx, cy, rOut, a0, a1, false);
+            ctx.arc(cx, cy, rIn, a1, a0, true);
+            ctx.closePath();
+            ctx.fillStyle = 'rgb(' + rCol + ',' + gCol + ',' + bCol + ')';
+            ctx.fill();
+            ctx.lineWidth = 1.6;
+            ctx.strokeStyle = 'rgba(24, 28, 36, 0.55)';
+            ctx.stroke();
+          }
+        }
+
+        // Central dome armor rings
+        drawRadialArmorPlates(0.09, 0.18, 24, 134, 22);
+        drawRadialArmorPlates(0.18, 0.27, 36, 126, 26);
+        drawRadialArmorPlates(0.27, 0.32, 48, 108, 20);
+
+        // Outer saucer wide beveled hull plates (in two concentric sub-bands like image_0abce0.jpg)
+        drawRadialArmorPlates(0.818, 0.895, 64, 146, 26);
+        drawRadialArmorPlates(0.895, 0.962, 64, 152, 28);
+        drawRadialArmorPlates(0.962, 0.992, 96, 104, 24);
+
+        // 3. Rusty-Brown / Amber Thermal Weathering Patches & Oil Streaks (matches central dome & outer hull in image_0abce0.jpg!)
+        for (let s = 0; s < 140; s++) {
+          const seed = Math.sin(s * 91.7) * 10000;
+          const rnd1 = seed - Math.floor(seed);
+          const rnd2 = (seed * 1.73) - Math.floor(seed * 1.73);
+          const angle = rnd1 * Math.PI * 2;
+          const isDome = (s < 45);
+          const rStart = (isDome ? (0.11 + rnd2 * 0.16) : (0.82 + rnd2 * 0.13)) * maxR;
+          const rEnd = rStart + (0.025 + (s % 5) * 0.012) * maxR;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, rEnd, angle - 0.035, angle + 0.035, false);
+          ctx.arc(cx, cy, rStart, angle + 0.035, angle - 0.035, true);
+          ctx.closePath();
+          ctx.fillStyle = (s % 3 === 0)
+            ? 'rgba(128, 78, 42, 0.24)'  // Warm rust/ochre weathering (prominent on front of central dome in image_0abce0.jpg)
+            : 'rgba(32, 36, 44, 0.22)';  // Dark carbon/scorch streak
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Prominent rusty-bronze weathered armor panel on the front-left of the central dome (exact match to image_0abce0.jpg!)
+        ctx.beginPath();
+        ctx.arc(cx, cy, 0.265 * maxR, 1.65, 2.05, false);
+        ctx.arc(cx, cy, 0.145 * maxR, 2.05, 1.65, true);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(136, 82, 40, 0.42)';
+        ctx.fill();
+
+        // 4. Dark Rectangular Vent Slots / Louvers Around the Central Dome Base & Outer Hull
+        function drawRingVents(rFrac, numVents, wRad, hPixels) {
+          const r = rFrac * maxR;
+          for (let i = 0; i < numVents; i++) {
+            const a = (i / numVents) * Math.PI * 2;
+            ctx.save();
+            ctx.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+            ctx.rotate(a + Math.PI * 0.5);
+            ctx.fillStyle = '#181c24';
+            ctx.fillRect(-wRad * 0.5, -hPixels * 0.5, wRad, hPixels);
+            ctx.strokeStyle = 'rgba(180, 190, 205, 0.35)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(-wRad * 0.5, -hPixels * 0.5, wRad, hPixels);
+            ctx.restore();
+          }
+        }
+        drawRingVents(0.245, 28, 16, 7);
+        drawRingVents(0.845, 36, 18, 6);
+
+        // 5. CONCENTRIC DARK-BLUE PHOTOVOLTAIC SOLAR PANEL ARRAYS (Inner Ring & Outer Ring!)
+        //    Matches the signature blue grid bands on both rings in image_0abce0.jpg
+        function drawSolarPanelBand(rInFrac, rOutFrac, numMainPanels, subAngular, subRadial) {
+          const rIn = rInFrac * maxR;
+          const rOut = rOutFrac * maxR;
+
+          // Deep photovoltaic sapphire-navy base gradient
+          const solarGrad = ctx.createRadialGradient(cx, cy, rIn, cx, cy, rOut);
+          solarGrad.addColorStop(0.0, '#132342');
+          solarGrad.addColorStop(0.5, '#1d3562');
+          solarGrad.addColorStop(1.0, '#15274a');
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, rOut, 0, Math.PI * 2, false);
+          ctx.arc(cx, cy, rIn, Math.PI * 2, 0, true);
+          ctx.closePath();
+          ctx.fillStyle = solarGrad;
+          ctx.fill();
+
+          // Slight per-panel solar shimmer
+          const dPanel = (Math.PI * 2) / numMainPanels;
+          for (let i = 0; i < numMainPanels; i++) {
+            const a0 = i * dPanel;
+            const a1 = (i + 1) * dPanel;
+            const shimmer = (i % 2 === 0) ? 'rgba(72, 138, 235, 0.08)' : 'rgba(10, 20, 40, 0.12)';
+            ctx.beginPath();
+            ctx.arc(cx, cy, rOut, a0, a1, false);
+            ctx.arc(cx, cy, rIn, a1, a0, true);
+            ctx.closePath();
+            ctx.fillStyle = shimmer;
+            ctx.fill();
+          }
+
+          // Fine silver photovoltaic cell concentric sub-rings
+          ctx.strokeStyle = 'rgba(148, 182, 230, 0.34)';
+          ctx.lineWidth = 1.1;
+          for (let rStep = 1; rStep < subRadial; rStep++) {
+            const rr = rIn + ((rOut - rIn) * rStep) / subRadial;
+            ctx.beginPath();
+            ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Fine silver radial cell busbars
+          const totalSubCols = numMainPanels * subAngular;
+          ctx.strokeStyle = 'rgba(148, 182, 230, 0.28)';
+          ctx.lineWidth = 1.0;
+          for (let j = 0; j < totalSubCols; j++) {
+            const a = (j / totalSubCols) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
+            ctx.lineTo(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
+            ctx.stroke();
+          }
+
+          // Heavy metallic structural divider frames between main solar panel bays
+          ctx.strokeStyle = '#6c7686';
+          ctx.lineWidth = 3.2;
+          for (let i = 0; i < numMainPanels; i++) {
+            const a = i * dPanel;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
+            ctx.lineTo(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
+            ctx.stroke();
+          }
+
+          // Metallic inner and outer containment rims for the solar band
+          ctx.strokeStyle = '#7e8896';
+          ctx.lineWidth = 4.0;
+          ctx.beginPath();
+          ctx.arc(cx, cy, rIn, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(cx, cy, rOut, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Inner Ring Solar Panel Band (R = 1.98 to 2.50 -> rFrac 0.495 to 0.625)
+        drawSolarPanelBand(0.495, 0.625, 36, 4, 6);
+        // Outer Ring Solar Panel Band (R = 2.82 to 3.27 -> rFrac 0.705 to 0.818)
+        drawSolarPanelBand(0.705, 0.818, 48, 4, 7);
+
+        // 6. CURVED WHITE STENCILED HULL LETTERING: "W A Y F A R E R"
+        //    Placed on the lower-right outer saucer bevel (around 4:30-5:30 o'clock from top view)
+        //    and oriented so the bottom of each letter faces outward toward the rim, matching image_0abce0.jpg!
+        const letters = ['W', 'A', 'Y', 'F', 'A', 'R', 'E', 'R'];
+        const textRadius = 0.892 * maxR;
+        const startAngle = 1.24; // Lower-right quadrant (+X, +Z in world space)
+        const angleStep = -0.064; // Progresses counter-clockwise from bottom-front toward right
+
+        ctx.save();
+        ctx.font = '700 54px "Inter", "Arial Black", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        for (let i = 0; i < letters.length; i++) {
+          const ang = startAngle + i * angleStep;
+          const lx = cx + Math.cos(ang) * textRadius;
+          const ly = cy + Math.sin(ang) * textRadius;
+
+          ctx.save();
+          ctx.translate(lx, ly);
+          // Rotate so the top of the letter points inward toward the center and bottom faces the outer rim!
+          ctx.rotate(ang - Math.PI * 0.5);
+          ctx.scale(1.18, 0.92);
+
+          // Stencil shadow/outline for weathered realism
+          ctx.fillStyle = 'rgba(218, 226, 238, 0.82)';
+          ctx.fillText(letters[i], 0, 0);
+
+          // Subtle hull seam wear across the painted letters
+          ctx.strokeStyle = 'rgba(95, 104, 118, 0.38)';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(-22, -4);
+          ctx.lineTo(22, 6);
+          ctx.stroke();
+
+          ctx.restore();
+        }
+        ctx.restore();
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.anisotropy = 4;
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      const wayfarerDeckTexture = createWayfarerPolarTexture();
+
+      // ============================================================================
+      // 4C. CUSTOM HOLLYWOOD PBR SHADER FOR "WAYFARER" RING-SHIP & GLOWING WINDOWS
+      //     Supports:
+      //     - Planar Polar UV mapping from the 2048x2048 WAYFARER deck texture (so both
+      //       the weathered titanium hull, solar cell grids with specular sheen, and
+      //       curved "WAYFARER" lettering render with razor-sharp detail)
+      //     - Multi-deck glowing warm-amber/gold interior habitat window galleries on
+      //       vertical cylinder walls and outer saucer rim!
+      //     - Left-side Cyan Ion Nebula rim-light + Upper-Right Solar Key Light +
+      //       Real-time Orange Fireball Detonation Illumination!
+      // ============================================================================
+      const sharedHullUniforms = {
+        uTime: { value: 0.0 },
+        uDeckTex: { value: wayfarerDeckTexture },
+        uBlastPos: { value: new THREE.Vector3(-1.4, 0.3, 0.6) },
+        uBlastIntensity: { value: 0.35 },
+        uSunDir: { value: new THREE.Vector3(0.58, 0.68, 0.44).normalize() },
+        uNebulaDir: { value: new THREE.Vector3(-0.88, 0.18, -0.42).normalize() }
+      };
+
+      function createWayfarerMaterial(surfaceMode) {
+        // surfaceMode:
+        // 0.0 = Polar Deck Mapped (Outer Ring, Inner Ring, Central Dome — uses uDeckTex + rim windows)
+        // 1.0 = Vertical Habitat Wall with Dense Multi-Deck Glowing Amber Windows
+        // 2.0 = Armored Structural Spoke / Dish / Greeble Metal (with scattered portholes)
+        // 3.0 = Docked Utility Shuttle (Warm yellow/amber industrial paint)
+        return new THREE.ShaderMaterial({
+          vertexShader: `
+            varying vec3 vWorldPos;
+            varying vec3 vShipPos;
+            varying vec3 vWorldNormal;
+            varying vec3 vShipNormal;
+            uniform vec3 uShipCenter;
+            uniform float uRingSpinAngle;
+
+            void main() {
+              vec4 wp = modelMatrix * vec4(position, 1.0);
+              vWorldPos = wp.xyz;
+              vWorldNormal = normalize(mat3(modelMatrix) * normal);
+
+              // Compute ship-local coordinates for polar texture lookup
+              vec3 rel = wp.xyz - uShipCenter;
+              float c = cos(-uRingSpinAngle);
+              float s = sin(-uRingSpinAngle);
+              vShipPos = vec3(rel.x * c - rel.z * s, rel.y, rel.x * s + rel.z * c);
+              vShipNormal = normalize(vec3(vWorldNormal.x * c - vWorldNormal.z * s, vWorldNormal.y, vWorldNormal.x * s + vWorldNormal.z * c));
+
+              gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+          `,
+          fragmentShader: `
+            precision highp float;
+            varying vec3 vWorldPos;
+            varying vec3 vShipPos;
+            varying vec3 vWorldNormal;
+            varying vec3 vShipNormal;
+
+            uniform sampler2D uDeckTex;
+            uniform float uSurfaceMode;
+            uniform float uTime;
+            uniform vec3 uBlastPos;
+            uniform float uBlastIntensity;
+            uniform vec3 uSunDir;
+            uniform vec3 uNebulaDir;
+
+            float hash31(vec3 p) {
+              p = fract(p * 0.1031);
+              p += dot(p, p.yzx + 33.33);
+              return fract((p.x + p.y) * p.z);
+            }
+
+            float fastNoise(vec3 x) {
+              vec3 i = floor(x);
+              vec3 f = fract(x);
+              f = f * f * (3.0 - 2.0 * f);
+              return mix(
+                mix(mix(hash31(i), hash31(i + vec3(1,0,0)), f.x),
+                    mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+                mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+                    mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y),
+                f.z
+              );
+            }
+
+            void main() {
+              vec3 N = normalize(vWorldNormal);
+              vec3 V = normalize(cameraPosition - vWorldPos);
+
+              float rShip = length(vShipPos.xz);
+              float rNorm = clamp(rShip / 4.00, 0.0, 1.0);
+              vec2 polarUv = clamp(vShipPos.xz / 8.00 + 0.5, 0.0, 1.0);
+
+              vec3 albedo = vec3(0.45, 0.49, 0.54);
+              float specStrength = 0.65;
+              float specPower = 28.0;
+              vec3 specTint = vec3(0.88, 0.93, 1.0);
+              vec3 emissiveWindows = vec3(0.0);
+
+              float angle = atan(vShipPos.z, vShipPos.x);
+
+              if (uSurfaceMode < 0.5) {
+                // MODE 0: Polar Top/Bottom Deck Mapped (Outer Ring, Inner Ring, Central Dome)
+                vec3 texCol = texture2D(uDeckTex, polarUv).rgb;
+                float micro = fastNoise(vShipPos * 8.0);
+                albedo = texCol * (0.88 + 0.24 * micro);
+
+                // Check if this fragment lies on the Dark-Blue Solar Panel Bands
+                bool isSolar = (abs(vShipNormal.y) > 0.35) &&
+                               ((rNorm > 0.495 && rNorm < 0.625) || (rNorm > 0.705 && rNorm < 0.818));
+                if (isSolar) {
+                  specStrength = 1.45;
+                  specPower = 54.0;
+                  specTint = vec3(0.45, 0.76, 1.0); // Blue-white photovoltaic glass reflection
+                }
+
+                // Glowing Warm-Amber Windows along the Outer Saucer Rim Edge & Inner Trench Walls!
+                float verticalWall = 1.0 - abs(vShipNormal.y);
+                if (verticalWall > 0.52) {
+                  float winAngGrid = fract((angle / 6.2831853) * 180.0);
+                  float winYGrid   = fract(vShipPos.y * 13.0);
+                  float winId      = floor((angle / 6.2831853) * 180.0) + floor(vShipPos.y * 13.0) * 37.0;
+                  float wRand      = hash31(vec3(winId, rNorm * 10.0, 1.0));
+                  if (wRand > 0.42) {
+                    float box = step(0.18, winAngGrid) * step(winAngGrid, 0.82)
+                              * step(0.24, winYGrid)   * step(winYGrid, 0.76);
+                    vec3 winCol = mix(vec3(1.0, 0.58, 0.16), vec3(1.0, 0.94, 0.68), wRand);
+                    emissiveWindows += winCol * box * 1.95;
+                  }
+                }
+              } else if (uSurfaceMode < 1.5) {
+                // MODE 1: Recessed Habitat Trench Walls & Central Drum Galleries (Rich Warm-Amber Windows!)
+                float panelN = fastNoise(vShipPos * 6.0);
+                albedo = vec3(0.26, 0.29, 0.34) * (0.82 + 0.35 * panelN);
+
+                float cols = (rShip < 1.5) ? 96.0 : 168.0;
+                float uWin = fract((angle / 6.2831853) * cols);
+                float vWin = fract(vShipPos.y * 14.0);
+                float idU  = floor((angle / 6.2831853) * cols);
+                float idV  = floor(vShipPos.y * 14.0);
+                float wHash = hash31(vec3(idU, idV, floor(rShip * 4.0)));
+
+                // Structural vertical pillars interrupting the window bands
+                float pillarMask = smoothstep(0.08, 0.14, fract((angle / 6.2831853) * 16.0));
+                if (wHash > 0.26 && pillarMask > 0.2) {
+                  float wPane = step(0.16, uWin) * step(uWin, 0.84)
+                              * step(0.22, vWin) * step(vWin, 0.78);
+                  vec3 warmLight = mix(vec3(1.0, 0.62, 0.18), vec3(1.0, 0.95, 0.74), wHash);
+                  emissiveWindows += warmLight * wPane * 2.25;
+                }
+              } else if (uSurfaceMode < 2.5) {
+                // MODE 2: Radial Spoke Tunnels, Parabolic Dishes & Mechanical Greebles
+                vec3 gGrid = fract(vShipPos * 4.5);
+                float seam = smoothstep(0.0, 0.07, gGrid.x) * smoothstep(0.0, 0.07, gGrid.y) * smoothstep(0.0, 0.07, gGrid.z);
+                float grunge = fastNoise(vShipPos * 7.5);
+                albedo = vec3(0.46, 0.50, 0.56) * mix(0.55, 1.0, seam) * (0.82 + 0.32 * grunge);
+
+                // Small warm porthole lights along the 4 radial spoke corridors
+                if (abs(vShipNormal.y) < 0.5 && rShip > 1.25 && rShip < 2.0) {
+                  float pGrid = fract(rShip * 12.0);
+                  float pY    = fract(vShipPos.y * 10.0);
+                  if (step(0.3, pGrid) * step(pGrid, 0.7) * step(0.35, pY) * step(pY, 0.65) > 0.5) {
+                    emissiveWindows += vec3(1.0, 0.78, 0.35) * 1.4;
+                  }
+                }
+              } else {
+                // MODE 3: Docked Yellow-Ochre Utility Shuttle Craft (visible on the right ring in image_0abce0.jpg)
+                albedo = vec3(0.76, 0.54, 0.18);
+                specStrength = 0.85;
+              }
+
+              // 1. Primary Upper-Right Solar Key Light (matches bright sunlit right half of WAYFARER in image_0abce0.jpg!)
+              float diffSun = max(0.0, dot(N, uSunDir));
+              vec3 H_sun = normalize(uSunDir + V);
+              float specSun = pow(max(0.0, dot(N, H_sun)), specPower) * specStrength;
+              vec3 sunLight = albedo * diffSun * vec3(0.98, 0.97, 0.95) * 1.38
+                            + specTint * specSun * 0.95;
+
+              // 2. Left-Edge Luminous Cyan-Blue Ion Nebula Fill & Rim Light (matches cyan glow on left edge of WAYFARER!)
+              float diffNeb = max(0.0, dot(N, uNebulaDir));
+              float rimNeb  = pow(1.0 - max(0.0, dot(N, V)), 2.2) * max(0.0, dot(N, uNebulaDir) * 0.7 + 0.3);
+              vec3 nebulaLight = albedo * diffNeb * vec3(0.18, 0.65, 1.0) * 0.75
+                               + vec3(0.28, 0.80, 1.0) * rimNeb * 0.72;
+
+              // 3. Real-Time Volumetric Fireball Orange-Gold Illumination during Missile Strike!
+              vec3 toBlast = uBlastPos - vWorldPos;
+              float distBlast = length(toBlast);
+              vec3 L_blast = toBlast / max(distBlast, 0.001);
+              float atten = 1.0 / (1.0 + 0.055 * distBlast * distBlast);
+              float diffBlast = max(0.0, dot(N, L_blast));
+              vec3 H_blast = normalize(L_blast + V);
+              float specBlast = pow(max(0.0, dot(N, H_blast)), 16.0);
+              vec3 fireCol = mix(vec3(1.0, 0.42, 0.06), vec3(1.0, 0.86, 0.38), specBlast);
+              vec3 blastLight = (albedo * diffBlast * 2.5 + fireCol * specBlast * 1.6) * atten * uBlastIntensity;
+
+              vec3 finalColor = albedo * 0.17 + sunLight + nebulaLight + blastLight + emissiveWindows;
+              gl_FragColor = vec4(finalColor, 1.0);
+            }
+          `,
+          uniforms: {
+            uDeckTex: sharedHullUniforms.uDeckTex,
+            uSurfaceMode: { value: surfaceMode },
+            uTime: sharedHullUniforms.uTime,
+            uBlastPos: sharedHullUniforms.uBlastPos,
+            uBlastIntensity: sharedHullUniforms.uBlastIntensity,
+            uSunDir: sharedHullUniforms.uSunDir,
+            uNebulaDir: sharedHullUniforms.uNebulaDir,
+            uShipCenter: { value: new THREE.Vector3() },
+            uRingSpinAngle: { value: 0.0 }
+          }
+        });
+      }
+
+      const deckHullMat    = createWayfarerMaterial(0.0);
+      const habitatWallMat = createWayfarerMaterial(1.0);
+      const spokeGreebleMat = createWayfarerMaterial(2.0);
+      const shuttleHullMat = createWayfarerMaterial(3.0);
+      const allWayfarerMats = [deckHullMat, habitatWallMat, spokeGreebleMat, shuttleHullMat];
+
+      const thrusterGlowMat = new THREE.MeshBasicMaterial({ color: 0xffaa44 });
+      const crimsonStripeMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+      // ============================================================================
+      // 4D. PROCEDURAL 3D "WAYFARER" CONCENTRIC RING-SHIP GEOMETRY BUILDER
+      //     Constructs 18 independent destructible 3D sub-assemblies so the ship
+      //     matches image_0abce0.jpg in orbital cruise and shatters apart in 3D
+      //     when struck by the homing interceptor missile!
+      // ============================================================================
+      const spaceshipRoot = new THREE.Group();
+      shipScene.add(spaceshipRoot);
+
+      const destructibleParts = [];
+
+      function registerPart(meshOrGroup, blastDir, spinScale) {
+        meshOrGroup.userData.restPos = meshOrGroup.position.clone();
+        meshOrGroup.userData.restQuat = meshOrGroup.quaternion.clone();
+        meshOrGroup.userData.restScale = meshOrGroup.scale.clone();
+        meshOrGroup.userData.vel = new THREE.Vector3();
+        meshOrGroup.userData.angVel = new THREE.Vector3();
+        meshOrGroup.userData.blastDir = blastDir.clone().normalize();
+        meshOrGroup.userData.spinScale = spinScale || 1.0;
+        spaceshipRoot.add(meshOrGroup);
+        destructibleParts.push(meshOrGroup);
+      }
+
+      // Helper: Revolve a closed 2D cross-section profile [[r0, y0], [r1, y1], ...] around the Y axis
+      // from thetaStart to thetaEnd, with capped radial end bulkheads so each broken sector is solid 3D!
+      function createRevolvedRingSectorGeometry(profilePts, thetaStart, thetaEnd, radialSegs) {
+        const numPts = profilePts.length;
+        const positions = [];
+        const indices = [];
+
+        for (let s = 0; s <= radialSegs; s++) {
+          const u = s / radialSegs;
+          const theta = thetaStart + u * (thetaEnd - thetaStart);
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+
+          for (let p = 0; p < numPts; p++) {
+            const r = profilePts[p][0];
+            const y = profilePts[p][1];
+            positions.push(r * cosT, y, r * sinT);
+          }
+        }
+
+        for (let s = 0; s < radialSegs; s++) {
+          const rowA = s * numPts;
+          const rowB = (s + 1) * numPts;
+          for (let p = 0; p < numPts; p++) {
+            const pNext = (p + 1) % numPts;
+            const a = rowA + p;
+            const b = rowA + pNext;
+            const c = rowB + pNext;
+            const d = rowB + p;
+            indices.push(a, c, b, a, d, c);
+          }
+        }
+
+        // Compute profile centroid to cap the two sector ends (for clean 3D cross-sections when blown apart)
+        let rAvg = 0, yAvg = 0;
+        for (let p = 0; p < numPts; p++) {
+          rAvg += profilePts[p][0];
+          yAvg += profilePts[p][1];
+        }
+        rAvg /= numPts;
+        yAvg /= numPts;
+
+        const startCenterIdx = positions.length / 3;
+        positions.push(rAvg * Math.cos(thetaStart), yAvg, rAvg * Math.sin(thetaStart));
+        for (let p = 0; p < numPts; p++) {
+          indices.push(startCenterIdx, p, (p + 1) % numPts);
+        }
+
+        const endCenterIdx = positions.length / 3;
+        const lastRow = radialSegs * numPts;
+        positions.push(rAvg * Math.cos(thetaEnd), yAvg, rAvg * Math.sin(thetaEnd));
+        for (let p = 0; p < numPts; p++) {
+          indices.push(endCenterIdx, lastRow + ((p + 1) % numPts), lastRow + p);
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      // 1. OUTER SAUCER RING (8 Destructible 45-Degree Sectors, R = 2.72 to 4.00)
+      //    Cross-section profile matches image_0abce0.jpg:
+      //    - Inner vertical habitat window wall at R = 2.72
+      //    - Flat recessed top solar array deck from R = 2.80 to 3.27
+      //    - Raised inner ridge at R = 3.28 (y = 0.25)
+      //    - Wide sloped outer titanium bevel from R = 3.30 to 3.92 (where "WAYFARER" is painted)
+      //    - Vertical outer rim edge with glowing viewport windows at R = 3.98..4.00
+      const outerRingProfile = [
+        [2.72, -0.15],
+        [2.72,  0.18],
+        [2.80,  0.22],
+        [3.27,  0.21],
+        [3.30,  0.25],
+        [3.88,  0.07],
+        [3.99,  0.03],
+        [4.00, -0.05],
+        [3.86, -0.14],
+        [3.25, -0.22],
+        [2.78, -0.20]
+      ];
+
+      const NUM_OUTER_SECTORS = 8;
+      for (let i = 0; i < NUM_OUTER_SECTORS; i++) {
+        const a0 = (i / NUM_OUTER_SECTORS) * Math.PI * 2;
+        const a1 = ((i + 1) / NUM_OUTER_SECTORS) * Math.PI * 2;
+        const aMid = 0.5 * (a0 + a1);
+
+        const sectorGroup = new THREE.Group();
+        const sectorGeo = createRevolvedRingSectorGeometry(outerRingProfile, a0, a1, 14);
+        const sectorMesh = new THREE.Mesh(sectorGeo, deckHullMat);
+        sectorGroup.add(sectorMesh);
+
+        // Add inner trench glowing habitat window band along R = 2.71
+        const trenchWallGeo = createRevolvedRingSectorGeometry([
+          [2.69, -0.12],
+          [2.69,  0.15],
+          [2.73,  0.15],
+          [2.73, -0.12]
+        ], a0, a1, 12);
+        sectorGroup.add(new THREE.Mesh(trenchWallGeo, habitatWallMat));
+
+        // Add raised deck greeble / mechanical boxes along the ring divider ridge (R = 3.28)
+        for (let g = 0; g < 2; g++) {
+          const ga = a0 + (g + 0.35) * 0.38;
+          const gBox = new THREE.Mesh(
+            new THREE.BoxBufferGeometry(0.18, 0.08, 0.11),
+            spokeGreebleMat
+          );
+          gBox.position.set(Math.cos(ga) * 3.28, 0.26, Math.sin(ga) * 3.28);
+          gBox.rotation.y = -ga;
+          sectorGroup.add(gBox);
+        }
+
+        const blastDir = new THREE.Vector3(Math.cos(aMid), (Math.random() - 0.35) * 0.6, Math.sin(aMid));
+        registerPart(sectorGroup, blastDir, 1.35);
+      }
+
+      // 2. INNER HABITAT & SOLAR RING (4 Destructible 90-Degree Sectors, R = 1.92 to 2.58)
+      //    Separated from the outer ring by the glowing trench and from the central core by the open space gap!
+      const innerRingProfile = [
+        [1.92, -0.18],
+        [1.92,  0.22],
+        [1.98,  0.26],
+        [2.50,  0.24],
+        [2.58,  0.18],
+        [2.58, -0.16],
+        [2.48, -0.22],
+        [1.98, -0.22]
+      ];
+
+      const NUM_INNER_SECTORS = 4;
+      for (let i = 0; i < NUM_INNER_SECTORS; i++) {
+        const a0 = (i / NUM_INNER_SECTORS) * Math.PI * 2;
+        const a1 = ((i + 1) / NUM_INNER_SECTORS) * Math.PI * 2;
+        const aMid = 0.5 * (a0 + a1);
+
+        const innerGroup = new THREE.Group();
+        const innerGeo = createRevolvedRingSectorGeometry(innerRingProfile, a0, a1, 20);
+        innerGroup.add(new THREE.Mesh(innerGeo, deckHullMat));
+
+        // Multi-deck glowing amber habitat windows on both inner (R=1.91) and outer (R=2.59) vertical walls!
+        const innerWallGeo = createRevolvedRingSectorGeometry([
+          [1.90, -0.15],
+          [1.90,  0.18],
+          [1.93,  0.18],
+          [1.93, -0.15]
+        ], a0, a1, 16);
+        innerGroup.add(new THREE.Mesh(innerWallGeo, habitatWallMat));
+
+        const outerWallGeo = createRevolvedRingSectorGeometry([
+          [2.57, -0.14],
+          [2.57,  0.16],
+          [2.60,  0.16],
+          [2.60, -0.14]
+        ], a0, a1, 16);
+        innerGroup.add(new THREE.Mesh(outerWallGeo, habitatWallMat));
+
+        const blastDir = new THREE.Vector3(Math.cos(aMid) * 0.9, 0.45 * (i % 2 === 0 ? 1 : -1), Math.sin(aMid) * 0.9);
+        registerPart(innerGroup, blastDir, 1.55);
+      }
+
+      // 3. 4 HEAVY RADIAL SPOKE TUNNELS BRIDGING THE OPEN ANNULAR VOID (R = 1.22 to 1.98)
+      //    Positioned at 45°, 135°, 225°, 315° just like the 4 diagonal spokes in image_0abce0.jpg!
+      const spokeAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
+      for (let i = 0; i < 4; i++) {
+        const ang = spokeAngles[i];
+        const spokeGroup = new THREE.Group();
+
+        const tunnelGroup = new THREE.Group();
+        tunnelGroup.rotation.y = -ang;
+
+        // Main pressurized corridor tube
+        const mainCorridor = new THREE.Mesh(
+          new THREE.BoxBufferGeometry(0.84, 0.26, 0.34),
+          spokeGreebleMat
+        );
+        mainCorridor.position.set(1.60, 0.02, 0.0);
+        tunnelGroup.add(mainCorridor);
+
+        // Upper & lower armored structural girder ribs along the spoke
+        for (let r = 0; r < 3; r++) {
+          const ribX = 1.38 + r * 0.22;
+          const ribCollar = new THREE.Mesh(
+            new THREE.BoxBufferGeometry(0.08, 0.32, 0.42),
+            spokeGreebleMat
+          );
+          ribCollar.position.set(ribX, 0.02, 0.0);
+          tunnelGroup.add(ribCollar);
+        }
+
+        // Cylindrical airlock docking collar at the inner ring junction
+        const junctionNode = new THREE.Mesh(
+          new THREE.CylinderBufferGeometry(0.16, 0.18, 0.36, 12),
+          spokeGreebleMat
+        );
+        junctionNode.position.set(1.88, 0.06, 0.0);
+        tunnelGroup.add(junctionNode);
+
+        spokeGroup.add(tunnelGroup);
+        registerPart(spokeGroup, new THREE.Vector3(Math.cos(ang), 0.35, Math.sin(ang)), 1.8);
+      }
+
+      // 4. CENTRAL MULTI-TIERED COMMAND HUB & SAUCER DOME (R = 0.0 to 1.32)
+      //    Matches the central citadel of WAYFARER in image_0abce0.jpg:
+      //    - Lower cylindrical multi-story habitat drum with recessed warm-amber window galleries & vertical ribs
+      //    - Sloped weathered saucer dome with radial armor plates & rusty heat streaks
+      //    - Raised central apex dome cap!
+      const centralHubGroup = new THREE.Group();
+
+      const centralDomeProfile = [
+        [0.00, -0.36],
+        [1.18, -0.36],
+        [1.26, -0.26],
+        [1.26,  0.12],
+        [1.32,  0.16],
+        [1.32,  0.25],
+        [1.16,  0.34],
+        [0.82,  0.54],
+        [0.38,  0.65],
+        [0.34,  0.60],
+        [0.32,  0.74],
+        [0.16,  0.80],
+        [0.00,  0.82]
+      ];
+      const centralDomeGeo = createRevolvedRingSectorGeometry(centralDomeProfile, 0, Math.PI * 2, 48);
+      centralHubGroup.add(new THREE.Mesh(centralDomeGeo, deckHullMat));
+
+      // Recessed glowing multi-deck observation window drum around the central hub base (R = 1.27)
+      const centralWindowDrum = new THREE.Mesh(
+        new THREE.CylinderBufferGeometry(1.275, 1.275, 0.36, 48, 1, true),
+        habitatWallMat
+      );
+      centralWindowDrum.position.y = -0.05;
+      centralHubGroup.add(centralWindowDrum);
+
+      // 16 vertical structural buttress pillars around the central hub window drum (visible in image_0abce0.jpg!)
+      for (let p = 0; p < 16; p++) {
+        const pa = (p / 16) * Math.PI * 2;
+        const pillar = new THREE.Mesh(
+          new THREE.BoxBufferGeometry(0.08, 0.38, 0.09),
+          spokeGreebleMat
+        );
+        pillar.position.set(Math.cos(pa) * 1.28, -0.04, Math.sin(pa) * 1.28);
+        pillar.rotation.y = -pa;
+        centralHubGroup.add(pillar);
+      }
+      registerPart(centralHubGroup, new THREE.Vector3(-0.25, 1.15, 0.15), 1.1);
+
+      // 5. 4 PARABOLIC SATELLITE DISH ANTENNAS & DOCKED UTILITY SHUTTLES (Matches image_0abce0.jpg!)
+      //    - Two prominent parabolic dishes on the upper-left outer ring (angles ~ -2.18 and -1.88 rad)
+      //    - Two inner-ring tracking dishes near the spoke junctions
+      //    - Docked yellow/grey maintenance shuttles on the right & front-right solar deck!
+      const dishesAndCraftGroup = new THREE.Group();
+
+      function createParabolicDishAssembly(radius, tiltX, tiltZ) {
+        const dg = new THREE.Group();
+        // Pedestal base
+        const ped = new THREE.Mesh(
+          new THREE.CylinderBufferGeometry(radius * 0.18, radius * 0.28, radius * 0.55, 10),
+          spokeGreebleMat
+        );
+        ped.position.y = radius * 0.25;
+        dg.add(ped);
+
+        // Parabolic dish bowl (open hemisphere/lathe)
+        const dishProfile = [
+          [0.00, 0.00],
+          [radius * 0.45, radius * 0.08],
+          [radius * 0.82, radius * 0.24],
+          [radius * 1.00, radius * 0.42],
+          [radius * 0.96, radius * 0.44],
+          [radius * 0.42, radius * 0.12],
+          [0.00, 0.04]
+        ];
+        const bowlGeo = createRevolvedRingSectorGeometry(dishProfile, 0, Math.PI * 2, 24);
+        const bowlMesh = new THREE.Mesh(bowlGeo, deckHullMat);
+        bowlMesh.position.y = radius * 0.48;
+        bowlMesh.rotation.x = tiltX;
+        bowlMesh.rotation.z = tiltZ;
+
+        // Central feed horn spike inside the parabolic dish
+        const spike = new THREE.Mesh(
+          new THREE.CylinderBufferGeometry(0.012, 0.025, radius * 0.62, 8),
+          spokeGreebleMat
+        );
+        spike.position.y = radius * 0.31;
+        bowlMesh.add(spike);
+
+        dg.add(bowlMesh);
+        return dg;
+      }
+
+      // Large hero parabolic dish on upper-left outer ring (prominent silhouette in image_0abce0.jpg!)
+      const dish1 = createParabolicDishAssembly(0.38, 0.48, -0.35);
+      dish1.position.set(Math.cos(-2.16) * 3.32, 0.22, Math.sin(-2.16) * 3.32);
+      dishesAndCraftGroup.add(dish1);
+
+      // Second companion parabolic dish just clockwise on upper-left outer ring (matches image_0abce0.jpg!)
+      const dish2 = createParabolicDishAssembly(0.27, 0.42, -0.28);
+      dish2.position.set(Math.cos(-1.86) * 3.32, 0.22, Math.sin(-1.86) * 3.32);
+      dishesAndCraftGroup.add(dish2);
+
+      // Inner ring tracking dish (bottom-left spoke junction in image_0abce0.jpg)
+      const dish3 = createParabolicDishAssembly(0.22, 0.35, 0.32);
+      dish3.position.set(Math.cos(2.38) * 1.94, 0.24, Math.sin(2.38) * 1.94);
+      dishesAndCraftGroup.add(dish3);
+
+      // Inner ring secondary dish (right spoke junction in image_0abce0.jpg)
+      const dish4 = createParabolicDishAssembly(0.24, -0.32, -0.25);
+      dish4.position.set(Math.cos(0.62) * 1.94, 0.24, Math.sin(0.62) * 1.94);
+      dishesAndCraftGroup.add(dish4);
+
+      // Docked yellow/ochre utility shuttle on the right outer ring deck (visible at ~3:30 o'clock in image_0abce0.jpg)
+      const shuttle1 = new THREE.Mesh(
+        new THREE.BoxBufferGeometry(0.24, 0.09, 0.14),
+        shuttleHullMat
+      );
+      shuttle1.position.set(Math.cos(0.18) * 2.84, 0.26, Math.sin(0.18) * 2.84);
+      shuttle1.rotation.y = -0.18;
+      dishesAndCraftGroup.add(shuttle1);
+
+      // Second docked utility craft on the front-bottom inner ring (visible at ~5:00 o'clock in image_0abce0.jpg)
+      const shuttle2 = new THREE.Mesh(
+        new THREE.BoxBufferGeometry(0.22, 0.09, 0.14),
+        shuttleHullMat
+      );
+      shuttle2.position.set(Math.cos(0.88) * 2.52, 0.27, Math.sin(0.88) * 2.52);
+      shuttle2.rotation.y = -0.88;
+      dishesAndCraftGroup.add(shuttle2);
+
+      registerPart(dishesAndCraftGroup, new THREE.Vector3(-0.6, 1.35, -0.6), 2.4);
+
+      // ============================================================================
+      // 4E. 3D CRAGGY DEBRIS CHUNKS & VOLUMETRIC CAULIFLOWER FIREBALL SHADER
+      //     When the homing missile impacts the WAYFARER after cruising the target
+      //     distance, it triggers a Hollywood-grade volumetric fireball, towering
+      //     dark soot smoke plume lit from below, 45 rim-lit debris chunks, and
+      //     150 radial shrapnel tracer streaks while all 18 ring-ship assemblies
+      //     fracture apart in 3D!
+      // ============================================================================
+      const rockDebrisMaterial = new THREE.ShaderMaterial({
+        vertexShader: `
+          varying vec3 vWorldPos;
+          varying vec3 vLocalPos;
+          varying vec3 vWorldNormal;
+          void main() {
+            vLocalPos = position;
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            vWorldNormal = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          precision highp float;
+          varying vec3 vWorldPos;
+          varying vec3 vLocalPos;
+          varying vec3 vWorldNormal;
+
+          uniform vec3 uBlastPos;
+          uniform float uBlastIntensity;
+          uniform vec3 uSunDir;
+
+          float hash31(vec3 p) {
+            p = fract(p * 0.1031);
+            p += dot(p, p.yzx + 33.33);
+            return fract((p.x + p.y) * p.z);
+          }
+
+          float fastNoise(vec3 x) {
+            vec3 i = floor(x), f = fract(x);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(mix(hash31(i), hash31(i + vec3(1,0,0)), f.x),
+                  mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+              mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+                  mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y),
+              f.z
+            );
+          }
+
+          void main() {
+            vec3 N = normalize(vWorldNormal);
+            vec3 V = normalize(cameraPosition - vWorldPos);
+            float grain = fastNoise(vLocalPos * 6.0);
+
+            vec3 baseAlloy = mix(vec3(0.10, 0.12, 0.16), vec3(0.32, 0.36, 0.42), grain);
+
+            float sunDiff = max(0.0, dot(N, uSunDir));
+            float sunRim  = pow(1.0 - max(0.0, dot(N, V)), 2.0) * max(0.0, dot(N, uSunDir));
+            vec3 sunLight = vec3(0.75, 0.88, 1.0) * (sunDiff * 0.95 + sunRim * 1.15);
+
+            vec3 toBlast = uBlastPos - vWorldPos;
+            float dist = length(toBlast);
+            vec3 L_blast = toBlast / max(dist, 0.001);
+            float atten = 1.0 / (1.0 + 0.04 * dist * dist);
+            float blastDiff = max(0.0, dot(N, L_blast));
+            vec3 blastCol = mix(vec3(1.0, 0.35, 0.04), vec3(1.0, 0.85, 0.36), pow(blastDiff, 1.8));
+
+            vec3 finalCol = baseAlloy * (0.18 + sunLight) + blastCol * blastDiff * 2.8 * atten * uBlastIntensity;
+            gl_FragColor = vec4(finalCol, 1.0);
+          }
+        `,
+        uniforms: {
+          uBlastPos: sharedHullUniforms.uBlastPos,
+          uBlastIntensity: sharedHullUniforms.uBlastIntensity,
+          uSunDir: sharedHullUniforms.uSunDir
+        }
+      });
+
+      function createCraggyRockGeometry(radius, detail) {
+        const geo = new THREE.IcosahedronBufferGeometry(radius, detail);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+          const n = Math.sin(vx * 4.7 + vy * 3.3 + vz * 5.1) * 0.22
+                  + Math.cos(vx * 9.2 - vy * 7.8 + vz * 6.4) * 0.10;
+          const s = 1.0 + n;
+          pos.setXYZ(i, vx * s * 1.25, vy * s * 0.55, vz * s);
+        }
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      const craggyWreckageGeo = createCraggyRockGeometry(0.26, 2);
+
+      // Volumetric Cauliflower Fireball, Dark Soot Smoke & Cyan Ion Plume Shader
+      const volumetricFireballShaderMat = new THREE.ShaderMaterial({
+        vertexShader: `
+          varying vec3 vLocalPos;
+          varying vec3 vNormal;
+          varying vec3 vViewDir;
+          uniform float uTime;
+          uniform float uSeed;
+
+          float hash31(vec3 p) {
+            p = fract(p * 0.1031);
+            p += dot(p, p.yzx + 33.33);
+            return fract((p.x + p.y) * p.z);
+          }
+          float fastNoise(vec3 x) {
+            vec3 i = floor(x), f = fract(x);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(mix(hash31(i), hash31(i + vec3(1,0,0)), f.x),
+                  mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+              mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+                  mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y),
+              f.z
+            );
+          }
+
+          void main() {
+            float n = fastNoise(position * 2.6 + vec3(uTime * 1.8 + uSeed * 10.0));
+            vec3 displaced = position * (0.82 + 0.38 * n);
+            vLocalPos = displaced;
+            vec4 wp = modelMatrix * vec4(displaced, 1.0);
+            vNormal = normalize(mat3(modelMatrix) * normal);
+            vViewDir = normalize(cameraPosition - wp.xyz);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          precision highp float;
+          varying vec3 vLocalPos;
+          varying vec3 vNormal;
+          varying vec3 vViewDir;
+          uniform float uTime;
+          uniform float uHeat;
+          uniform float uOpacity;
+          uniform float uIsSmoke; // 0 = Fireball, 1 = Dark Soot Smoke, 2 = Cyan Ion Drive Plume
+          uniform float uSeed;
+
+          float hash31(vec3 p) {
+            p = fract(p * 0.1031);
+            p += dot(p, p.yzx + 33.33);
+            return fract((p.x + p.y) * p.z);
+          }
+          float fastNoise(vec3 x) {
+            vec3 i = floor(x), f = fract(x);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(mix(hash31(i), hash31(i + vec3(1,0,0)), f.x),
+                  mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+              mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+                  mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y),
+              f.z
+            );
+          }
+          float fbmCauliflower(vec3 p) {
+            float v = 0.55 * fastNoise(p);
+            p = p * 2.15 + vec3(9.2, -6.4, 4.1);
+            v += 0.30 * fastNoise(p);
+            p = p * 2.20 + vec3(-5.1, 8.3, -3.7);
+            v += 0.15 * fastNoise(p);
+            return v;
+          }
+
+          void main() {
+            float ndotv = max(0.0, dot(normalize(vNormal), normalize(vViewDir)));
+            float edgeSoft = smoothstep(0.05, 0.62, ndotv);
+            if (edgeSoft <= 0.01) discard;
+
+            vec3 noiseCoord = vLocalPos * 3.4 + vec3(uSeed * 7.3, -uTime * 1.9, uSeed * 3.1);
+            float turb = fbmCauliflower(noiseCoord);
+
+            if (uIsSmoke > 1.5) {
+              // Cyan-Blue Ion Thruster Nebula Billow (left edge of WAYFARER in image_0abce0.jpg)
+              vec3 ionCol = mix(vec3(0.08, 0.45, 0.92), vec3(0.55, 0.92, 1.0), turb * ndotv);
+              gl_FragColor = vec4(ionCol * 1.25, edgeSoft * uOpacity * 0.42);
+            } else if (uIsSmoke > 0.5) {
+              // Towering Dark Charcoal Smoke Plume Lit From Below by the Fireball
+              float bottomGlow = clamp(-vNormal.y * 0.5 + 0.5, 0.0, 1.0) * uHeat;
+              vec3 darkSoot = vec3(0.05, 0.045, 0.055);
+              vec3 warmLitSmoke = vec3(0.85, 0.34, 0.08);
+              vec3 smokeCol = mix(darkSoot, warmLitSmoke, pow(bottomGlow * turb, 1.4) * 0.85);
+              gl_FragColor = vec4(smokeCol, edgeSoft * uOpacity * (0.65 + 0.35 * turb));
+            } else {
+              // Cauliflower Fireball Temperature: White-Hot Core -> Gold/Orange Folds -> Soot Crevices
+              float localTemp = clamp(uHeat * (0.52 + 0.68 * turb) * (0.65 + 0.45 * ndotv), 0.0, 1.35);
+
+              vec3 colSoot   = vec3(0.09, 0.04, 0.03);
+              vec3 colRed    = vec3(0.78, 0.12, 0.02);
+              vec3 colOrange = vec3(1.00, 0.44, 0.05);
+              vec3 colGold   = vec3(1.00, 0.82, 0.24);
+              vec3 colWhite  = vec3(1.00, 0.99, 0.90);
+
+              vec3 fireCol = mix(colSoot, colRed, smoothstep(0.08, 0.32, localTemp));
+              fireCol = mix(fireCol, colOrange, smoothstep(0.28, 0.58, localTemp));
+              fireCol = mix(fireCol, colGold, smoothstep(0.55, 0.85, localTemp));
+              fireCol = mix(fireCol, colWhite, smoothstep(0.82, 1.18, localTemp));
+
+              fireCol *= (1.1 + 1.1 * smoothstep(0.6, 1.2, localTemp));
+              gl_FragColor = vec4(fireCol, edgeSoft * uOpacity);
+            }
+          }
+        `,
+        uniforms: {
+          uTime: { value: 0.0 },
+          uHeat: { value: 1.0 },
+          uOpacity: { value: 0.9 },
+          uIsSmoke: { value: 0.0 },
+          uSeed: { value: 0.0 }
+        },
+        transparent: true,
+        depthWrite: false
+      });
+
+      const fxGroup = new THREE.Group();
+      shipScene.add(fxGroup);
+
+      // 80 Volumetric Billows
+      const PUFF_COUNT = 80;
+      const puffs = [];
+      const puffGeo = new THREE.SphereBufferGeometry(0.45, 18, 18);
+
+      for (let i = 0; i < PUFF_COUNT; i++) {
+        const pMat = volumetricFireballShaderMat.clone();
+        pMat.uniforms = {
+          uTime: sharedHullUniforms.uTime,
+          uHeat: { value: 1.0 },
+          uOpacity: { value: 0.0 },
+          uIsSmoke: { value: 0.0 },
+          uSeed: { value: i * 1.37 }
+        };
+        const pMesh = new THREE.Mesh(puffGeo, pMat);
+        pMesh.visible = false;
+        fxGroup.add(pMesh);
+        puffs.push({
+          mesh: pMesh,
+          mat: pMat,
+          vel: new THREE.Vector3(),
+          age: 0,
+          maxAge: 1.0,
+          startScale: 0.5,
+          endScale: 2.5,
+          initHeat: 1.0,
+          smokeType: 0.0,
+          active: false
+        });
+      }
+
+      function spawnVolumetricBillow(pos, vel, startScale, endScale, maxAge, initHeat, smokeType) {
+        for (let i = 0; i < PUFF_COUNT; i++) {
+          const p = puffs[i];
+          if (!p.active) {
+            p.active = true;
+            p.age = 0;
+            p.maxAge = maxAge;
+            p.startScale = startScale;
+            p.endScale = endScale;
+            p.initHeat = initHeat;
+            p.smokeType = smokeType;
+            p.mesh.position.copy(pos);
+            p.vel.copy(vel);
+            p.mesh.scale.setScalar(startScale);
+            p.mesh.visible = true;
+            p.mat.uniforms.uIsSmoke.value = smokeType;
+            p.mat.uniforms.uHeat.value = initHeat;
+            p.mat.uniforms.uOpacity.value = 0.92;
+            return;
+          }
+        }
+      }
+
+      // 45 3D Blast-Ejected Hull & Ring Wreckage Chunks
+      const SHARD_COUNT = 45;
+      const shards = [];
+      for (let i = 0; i < SHARD_COUNT; i++) {
+        const sMesh = new THREE.Mesh(craggyWreckageGeo, rockDebrisMaterial);
+        sMesh.visible = false;
+        const sc = 0.35 + Math.random() * 1.15;
+        sMesh.scale.set(sc * 1.3, sc * 0.65, sc);
+        fxGroup.add(sMesh);
+        shards.push({
+          mesh: sMesh,
+          vel: new THREE.Vector3(),
+          angVel: new THREE.Vector3()
+        });
+      }
+
+      // 150 High-Velocity Radial Shrapnel Tracer Streaks
+      const STREAK_COUNT = 150;
+      const streakGeo = new THREE.BufferGeometry();
+      const streakPositions = new Float32Array(STREAK_COUNT * 6);
+      const streakColors = new Float32Array(STREAK_COUNT * 6);
+      const streakData = [];
+
+      for (let i = 0; i < STREAK_COUNT; i++) {
+        streakData.push({
+          pos: new THREE.Vector3(0, -999, 0),
+          vel: new THREE.Vector3(),
+          len: 0.45 + Math.random() * 0.95,
+          age: 99.0,
+          maxAge: 0.85 + Math.random() * 0.95
+        });
+        streakColors[i * 6]     = 1.0; streakColors[i * 6 + 1] = 0.96; streakColors[i * 6 + 2] = 0.82;
+        streakColors[i * 6 + 3] = 1.0; streakColors[i * 6 + 4] = 0.38; streakColors[i * 6 + 5] = 0.04;
+      }
+      streakGeo.setAttribute('position', new THREE.BufferAttribute(streakPositions, 3));
+      streakGeo.setAttribute('color', new THREE.BufferAttribute(streakColors, 3));
+
+      const streakLines = new THREE.LineSegments(
+        streakGeo,
+        new THREE.LineBasicMaterial({
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      streakLines.frustumCulled = false;
+      fxGroup.add(streakLines);
+
+      // Blazing 3D Meteor Ejected Directly Inside the Core Blast
+      const ejectedMeteorGroup = new THREE.Group();
+      ejectedMeteorGroup.visible = false;
+      shipScene.add(ejectedMeteorGroup);
+
+      const meteorRockGeo = new THREE.IcosahedronBufferGeometry(0.54, 2);
+      const mrPos = meteorRockGeo.attributes.position;
+      for (let i = 0; i < mrPos.count; i++) {
+        const vx = mrPos.getX(i), vy = mrPos.getY(i), vz = mrPos.getZ(i);
+        const crag = 0.82 + 0.34 * Math.sin(vx * 7.2 + vy * 5.9) * Math.cos(vz * 6.4 - vx * 3.1);
+        mrPos.setXYZ(i, vx * crag * 1.18, vy * crag * 0.92, vz * crag * 0.96);
+      }
+      meteorRockGeo.computeVertexNormals();
+      const meteorRockMesh = new THREE.Mesh(
+        meteorRockGeo,
+        new THREE.MeshStandardMaterial({
+          color: 0x3b1f14,
+          emissive: 0xff5a12,
+          emissiveIntensity: 2.8,
+          roughness: 0.45,
+          metalness: 0.25
+        })
+      );
+      ejectedMeteorGroup.add(meteorRockMesh);
+
+      const bowShockMesh = new THREE.Mesh(
+        new THREE.SphereBufferGeometry(0.84, 24, 18),
+        new THREE.MeshBasicMaterial({
+          color: 0xffaa44,
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      bowShockMesh.scale.set(1.22, 0.96, 0.96);
+      bowShockMesh.position.set(0.18, 0, 0);
+      ejectedMeteorGroup.add(bowShockMesh);
+
+      const outerTailGeo = new THREE.CylinderBufferGeometry(0.18, 0.84, 5.4, 20, 1, true);
+      outerTailGeo.rotateZ(Math.PI * 0.5);
+      outerTailGeo.translate(-2.7, 0, 0);
+      const outerTailMesh = new THREE.Mesh(
+        outerTailGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xff6a1a,
+          transparent: true,
+          opacity: 0.62,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      ejectedMeteorGroup.add(outerTailMesh);
+
+      const innerTailGeo = new THREE.CylinderBufferGeometry(0.10, 0.44, 3.8, 16, 1, true);
+      innerTailGeo.rotateZ(Math.PI * 0.5);
+      innerTailGeo.translate(-1.9, 0, 0);
+      const innerTailMesh = new THREE.Mesh(
+        innerTailGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0x7dd3fc,
+          transparent: true,
+          opacity: 0.74,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      ejectedMeteorGroup.add(innerTailMesh);
+
+      const meteorDir = new THREE.Vector3(0.75, -0.40, 0.52).normalize();
+      const meteorVel = new THREE.Vector3();
+      const meteorEmberTimer = { acc: 0.0 };
+
+      // 3D Homing Interceptor Missile & Target Lock Reticle
+      const missileGroup = new THREE.Group();
+      missileGroup.visible = false;
+      shipScene.add(missileGroup);
+
+      const mBody = new THREE.Mesh(new THREE.CylinderBufferGeometry(0.08, 0.08, 0.85, 16), spokeGreebleMat);
+      mBody.rotation.z = Math.PI * 0.5;
+      missileGroup.add(mBody);
+
+      const mNose = new THREE.Mesh(new THREE.ConeBufferGeometry(0.08, 0.32, 16), crimsonStripeMat);
+      mNose.rotation.z = -Math.PI * 0.5;
+      mNose.position.set(0.58, 0, 0);
+      missileGroup.add(mNose);
+
+      const mFlame = new THREE.Mesh(new THREE.ConeBufferGeometry(0.16, 0.85, 14), thrusterGlowMat);
+      mFlame.rotation.z = Math.PI * 0.5;
+      mFlame.position.set(-0.78, 0, 0);
+      missileGroup.add(mFlame);
+
+      const lockRingMesh = new THREE.Mesh(
+        new THREE.RingBufferGeometry(2.35, 2.52, 40),
+        new THREE.MeshBasicMaterial({ color: 0xff3b1f, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+      );
+      lockRingMesh.visible = false;
+      shipScene.add(lockRingMesh);
+
+      // ============================================================================
+      // 4F. WAYFARER FLIGHT, MISSILE INTERCEPT & HOLLYWOOD EXPLOSION SEQUENCE
+      // ============================================================================
+      const statusBadge = document.getElementById('status-badge');
+      const phaseText = document.getElementById('phase-text');
+      const progressPct = document.getElementById('progress-pct');
+      const progressBar = document.getElementById('progress-bar');
+      const flightBanner = document.getElementById('flight-banner');
+      const shipActionBar = document.getElementById('ship-action-bar');
+
+      let ringSpinAngle = 0.0;
+
+      function resetSpaceshipSequence() {
+        state.shipPhase = 'cruising';
+        state.distanceTraveled = 0.0;
+        state.explosionTimer = 0.0;
+        state.cameraShake = 0.0;
+        state.blastIntensity = 0.0;
+        state.meteorEjected = false;
+        state.redirectTriggered = false;
+        ejectedMeteorGroup.visible = false;
+        if (shipExitOverlay) shipExitOverlay.classList.remove('active');
+        shipSkyUniforms.uFlash.value = 0.0;
+        sharedHullUniforms.uBlastIntensity.value = 0.0;
+
+        ringSpinAngle = 0.0;
+        spaceshipRoot.position.set(0.0, 0.0, 0.0);
+        spaceshipRoot.rotation.set(0.0, 0.0, 0.0);
+
+        for (let i = 0; i < destructibleParts.length; i++) {
+          const part = destructibleParts[i];
+          part.position.copy(part.userData.restPos);
+          part.quaternion.copy(part.userData.restQuat);
+          part.scale.copy(part.userData.restScale);
+          part.visible = true;
+        }
+
+        missileGroup.visible = false;
+        lockRingMesh.visible = false;
+
+        for (let i = 0; i < SHARD_COUNT; i++) {
+          shards[i].mesh.visible = false;
+        }
+        for (let i = 0; i < PUFF_COUNT; i++) {
+          puffs[i].active = false;
+          puffs[i].mesh.visible = false;
+        }
+        for (let i = 0; i < STREAK_COUNT; i++) {
+          streakData[i].age = 99.0;
+          streakPositions[i * 6 + 1] = -999;
+          streakPositions[i * 6 + 4] = -999;
+        }
+        streakGeo.attributes.position.needsUpdate = true;
+
+        updateShipHUD();
+      }
+
+      function launchInterceptorMissile() {
+        if (state.shipPhase === 'destroyed') {
+          resetSpaceshipSequence();
+        }
+        if (state.shipPhase === 'missile_inbound') return;
+
+        state.shipPhase = 'missile_inbound';
+        // Launch interceptor missile from upper-left deep space toward the WAYFARER inner ring & central core
+        missileGroup.position.set(
+          spaceshipRoot.position.x - 13.0,
+          spaceshipRoot.position.y + 4.2,
+          spaceshipRoot.position.z + 2.8
+        );
+        missileGroup.visible = true;
+        lockRingMesh.visible = true;
+        playMissileLaunchSound();
+        updateShipHUD();
+      }
+
+      function triggerCatastrophicDestruction() {
+        state.shipPhase = 'destroyed';
+        state.explosionTimer = 0.0;
+        state.cameraShake = 0.65 * state.particleDensity;
+        state.blastIntensity = 5.4 * state.particleDensity;
+        shipSkyUniforms.uFlash.value = 1.3;
+
+        missileGroup.visible = false;
+        lockRingMesh.visible = false;
+
+        // Detonation epicenter at the inner ring / central hub junction
+        const blastEpicenter = spaceshipRoot.position.clone().add(new THREE.Vector3(-1.1, 0.35, 0.4));
+        sharedHullUniforms.uBlastPos.value.copy(blastEpicenter);
+        sharedHullUniforms.uBlastIntensity.value = state.blastIntensity;
+
+        const forceMult = 0.75 + 0.65 * state.particleDensity;
+
+        // 1. Spawn 46 Volumetric Cauliflower Fireball Billows
+        for (let i = 0; i < 46; i++) {
+          const isCore = i < 14;
+          const offset = new THREE.Vector3(
+            (Math.random() - 0.5) * (isCore ? 1.4 : 3.2),
+            (Math.random() - 0.4) * (isCore ? 1.2 : 2.4),
+            (Math.random() - 0.5) * (isCore ? 1.4 : 3.2)
+          );
+          const vel = offset.clone().normalize().multiplyScalar((isCore ? 0.9 : 2.4) * (0.6 + Math.random() * 0.8) * forceMult);
+          vel.y += 0.5 + Math.random() * 0.9;
+
+          spawnVolumetricBillow(
+            blastEpicenter.clone().add(offset.multiplyScalar(0.55)),
+            vel,
+            isCore ? (1.15 + Math.random() * 0.75) : (0.8 + Math.random() * 0.9),
+            isCore ? (2.8 + Math.random() * 1.5) : (2.3 + Math.random() * 1.8),
+            2.3 + Math.random() * 1.4,
+            isCore ? 1.32 : (0.84 + Math.random() * 0.35),
+            0.0
+          );
+        }
+
+        // 2. Spawn 28 Towering Dark Soot Smoke Billows Lit From Below
+        for (let i = 0; i < 28; i++) {
+          const smokeOffset = new THREE.Vector3(
+            (Math.random() - 0.5) * 3.4,
+            0.9 + Math.random() * 2.2,
+            (Math.random() - 0.5) * 3.4
+          );
+          const smokeVel = new THREE.Vector3(
+            (Math.random() - 0.5) * 1.8,
+            1.3 + Math.random() * 1.7,
+            (Math.random() - 0.5) * 1.8
+          ).multiplyScalar(forceMult * 0.78);
+
+          spawnVolumetricBillow(
+            blastEpicenter.clone().add(smokeOffset.multiplyScalar(0.6)),
+            smokeVel,
+            0.9 + Math.random() * 0.75,
+            2.7 + Math.random() * 1.9,
+            2.7 + Math.random() * 1.4,
+            1.15,
+            1.0
+          );
+        }
+
+        // 3. Fracture & Hurl All 18 3D WAYFARER Ring Sectors, Spokes, Central Hub & Dishes Outward!
+        for (let i = 0; i < destructibleParts.length; i++) {
+          const part = destructibleParts[i];
+          const bDir = part.userData.blastDir.clone();
+          bDir.x += (Math.random() - 0.5) * 0.32;
+          bDir.y += (Math.random() - 0.5) * 0.38;
+          bDir.z += (Math.random() - 0.5) * 0.32;
+          bDir.normalize();
+
+          const speed = (1.25 + Math.random() * 2.1) * forceMult;
+          part.userData.vel.copy(bDir).multiplyScalar(speed);
+          part.userData.angVel.set(
+            (Math.random() - 0.5) * 1.9 * part.userData.spinScale,
+            (Math.random() - 0.5) * 1.9 * part.userData.spinScale,
+            (Math.random() - 0.5) * 1.9 * part.userData.spinScale
+          );
+        }
+
+        // 4. Erupt 45 3D Rim-Lit Hull & Ring Wreckage Chunks
+        for (let i = 0; i < SHARD_COUNT; i++) {
+          const sh = shards[i];
+          sh.mesh.visible = true;
+          const dir = new THREE.Vector3(
+            (Math.random() - 0.5) * 2.0,
+            (Math.random() - 0.35) * 2.0,
+            (Math.random() - 0.5) * 2.0
+          ).normalize();
+          sh.mesh.position.copy(blastEpicenter).addScaledVector(dir, 0.8 + Math.random() * 1.9);
+          sh.vel.copy(dir).multiplyScalar((2.4 + Math.random() * 6.0) * forceMult);
+          sh.angVel.set(
+            (Math.random() - 0.5) * 8.0,
+            (Math.random() - 0.5) * 8.0,
+            (Math.random() - 0.5) * 8.0
+          );
+        }
+
+        // 5. Erupt 150 Radial Blazing Shrapnel Tracer Streaks
+        for (let i = 0; i < STREAK_COUNT; i++) {
+          const st = streakData[i];
+          st.age = 0.0;
+          const theta = Math.random() * Math.PI * 2.0;
+          const phi = Math.acos(2.0 * Math.random() - 1.0);
+          const dir = new THREE.Vector3(
+            Math.sin(phi) * Math.cos(theta),
+            Math.sin(phi) * Math.sin(theta) + 0.15,
+            Math.cos(phi)
+          ).normalize();
+          st.pos.copy(blastEpicenter).addScaledVector(dir, 0.5 + Math.random() * 1.4);
+          st.vel.copy(dir).multiplyScalar((6.8 + Math.random() * 13.0) * forceMult);
+          st.len = 0.45 + Math.random() * 0.95;
+        }
+
+        playExplosionSound();
+        updateShipHUD();
+      }
+
+      function updateShipHUD() {
+        if (state.mode !== 'spaceship') return;
+        const targetD = Math.round(state.targetDistance);
+        const curD = Math.min(targetD, Math.round(state.distanceTraveled));
+        const pct = Math.min(100, Math.round((state.distanceTraveled / Math.max(1, state.targetDistance)) * 100));
+
+        const telemetryVal1 = document.getElementById('telemetry-val-1');
+        const readoutSpin = document.getElementById('readout-spin');
+
+        if (telemetryVal1) telemetryVal1.textContent = curD + ' / ' + targetD + ' m';
+        if (progressPct) progressPct.textContent = pct + '%';
+        if (progressBar) progressBar.style.width = pct + '%';
+
+        if (state.shipPhase === 'cruising') {
+          statusBadge.textContent = 'DEEP SPACE CRUISE';
+          statusBadge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono-tech uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-400/40';
+          phaseText.textContent = 'PHASE 1: WAYFARER CRUISING DEEP SPACE (' + curD + 'm / ' + targetD + 'm)';
+          phaseText.className = 'text-cyan-300 font-semibold';
+          if (readoutSpin) {
+            readoutSpin.textContent = '100%';
+            readoutSpin.className = 'text-emerald-400';
+          }
+        } else if (state.shipPhase === 'missile_inbound') {
+          statusBadge.textContent = '⚠️ MISSILE LOCK';
+          statusBadge.className = 'missile-alert inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono-tech uppercase tracking-wider bg-rose-500/30 text-rose-200 border border-rose-400';
+          phaseText.textContent = '⚠️ WARNING: INTERCEPTOR MISSILE INBOUND!';
+          phaseText.className = 'missile-alert text-orange-400 font-semibold';
+          if (readoutSpin) {
+            readoutSpin.textContent = 'LOCKED';
+            readoutSpin.className = 'text-amber-300';
+          }
+        } else {
+          statusBadge.textContent = '💥 DIRECT HIT';
+          statusBadge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono-tech uppercase tracking-wider bg-orange-500/30 text-orange-200 border border-orange-400/60';
+          phaseText.textContent = '💥 CATASTROPHIC RING-SHIP DETONATION — HULL SHATTERED';
+          phaseText.className = 'text-orange-300 font-semibold';
+          if (readoutSpin) {
+            readoutSpin.textContent = 'CRITICAL 0%';
+            readoutSpin.className = 'text-rose-400';
+          }
+        }
+      }
+
+      // ============================================================================
+      // 5. SCENE B & C: BLAZING BOLIDE METEOR & TURBO BLACK HOLE SHADERS
+      // ============================================================================
+      const meteorScene = new THREE.Scene();
+      const meteorUniforms = {
+        uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+        uTime: { value: state.simTime },
+        uJetTime: { value: state.jetTime },
+        uRotationSpeed: { value: state.rotationSpeed },
+        uBowShockGlow: { value: state.gravityWarp },
+        uTailIntensity: { value: state.jetEmission },
+        uSparkDensity: { value: state.particleDensity },
+        uCamPos: { value: new THREE.Vector3() },
+        uCamForward: { value: new THREE.Vector3() },
+        uCamRight: { value: new THREE.Vector3() },
+        uCamUp: { value: new THREE.Vector3() },
+        uFovTan: { value: Math.tan(THREE.MathUtils.degToRad(38 * 0.5)) }
+      };
+
+      meteorScene.add(new THREE.Mesh(
+        new THREE.PlaneBufferGeometry(2, 2),
+        new THREE.ShaderMaterial({
+          vertexShader: quadVertexShader,
+          fragmentShader: `
+            precision highp float;
+            varying vec2 vUv;
+            uniform vec2 uResolution;
+            uniform float uTime;
+            uniform float uJetTime;
+            uniform float uBowShockGlow;
+            uniform float uTailIntensity;
+            uniform vec3 uCamPos;
+            uniform vec3 uCamForward;
+            uniform vec3 uCamRight;
+            uniform vec3 uCamUp;
+            uniform float uFovTan;
+
+            float hash31(vec3 p) {
+              p = fract(p * 0.1031);
+              p += dot(p, p.yzx + 33.33);
+              return fract((p.x + p.y) * p.z);
+            }
+            vec3 hash33(vec3 p3) {
+              p3 = fract(p3 * vec3(0.1031, 0.1030, 0.0973));
+              p3 += dot(p3, p3.yxz + 33.33);
+              return fract((p3.xxy + p3.yxx) * p3.zyx);
+            }
+            float fastNoise(vec3 x) {
+              vec3 i = floor(x), f = fract(x);
+              f = f * f * (3.0 - 2.0 * f);
+              return mix(
+                mix(mix(hash31(i), hash31(i + vec3(1,0,0)), f.x),
+                    mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+                mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+                    mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y),
+                f.z
+              );
+            }
+            float fbm3(vec3 p) {
+              return 0.55 * fastNoise(p) + 0.30 * fastNoise(p * 2.12 + 7.1) + 0.15 * fastNoise(p * 4.5 - 3.4);
+            }
+            void main() {
+              vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution.xy) / uResolution.y;
+              vec3 rayOrigin = uCamPos;
+              vec3 rayDir = normalize(uCamForward + uv.x * uFovTan * uCamRight + uv.y * uFovTan * uCamUp);
+              const vec3 METEOR_POS = vec3(2.35, -1.38, 0.0);
+              const vec3 TAIL_AXIS  = vec3(-0.8338858, 0.551937, 0.0);
+              const vec3 UP_PERP    = vec3(0.551937, 0.8338858, 0.0);
+              const float TAIL_LEN  = 11.8;
+
+              vec3 bgColor = vec3(0.007, 0.013, 0.026);
+              vec3 uvw = rayDir * 130.0;
+              vec3 rnd = hash33(floor(uvw));
+              if (rnd.x > 0.76) {
+                float d = length(fract(uvw) - 0.5 - (rnd - 0.5) * 0.65);
+                bgColor += mix(vec3(0.75, 0.88, 1.0), vec3(1.0, 0.86, 0.68), rnd.z) * pow(smoothstep(0.06, 0.0, d), 2.2) * 1.4;
+              }
+
+              vec3 roRel = rayOrigin - METEOR_POS;
+              vec3 roPerp = roRel - TAIL_AXIS * dot(roRel, TAIL_AXIS);
+              vec3 rdPerp = rayDir - TAIL_AXIS * dot(rayDir, TAIL_AXIS);
+              float aCyl = dot(rdPerp, rdPerp), bCyl = dot(roPerp, rdPerp), cCyl = dot(roPerp, roPerp) - 2.8;
+              float discCyl = bCyl * bCyl - aCyl * cCyl;
+              vec3 wakeAccum = vec3(0.0);
+              float wakeAlpha = 0.0;
+
+              if (discCyl > 0.0 && aCyl > 0.0001) {
+                float sqrtCyl = sqrt(discCyl);
+                float tNear = max(0.0, (-bCyl - sqrtCyl) / aCyl);
+                float tFar  = (-bCyl + sqrtCyl) / aCyl;
+                if (tFar > tNear) {
+                  float dt = (tFar - tNear) / 10.0, t = tNear;
+                  for (int i = 0; i < 10; i++) {
+                    vec3 dVec = (rayOrigin + rayDir * t) - METEOR_POS;
+                    float s = dot(dVec, TAIL_AXIS);
+                    if (s > -0.35 && s < TAIL_LEN) {
+                      float sNorm = clamp(s / TAIL_LEN, 0.0, 1.0);
+                      float coneRadius = mix(0.04, 1.26, pow(1.0 - sNorm, 0.88)) * smoothstep(-0.35, 0.18, s);
+                      vec3 perpVec = dVec - TAIL_AXIS * s;
+                      float normR = max(0.0, length(perpVec) + (fbm3(vec3(s * 2.2 - uJetTime * 5.0, dot(perpVec, UP_PERP) * 6.5, perpVec.z * 6.5)) - 0.5) * 0.24 * coneRadius) / max(coneRadius, 0.02);
+                      if (normR < 1.3) {
+                        float innerCore = exp(-normR * normR * 5.2) * exp(-sNorm * 2.8);
+                        float midPlume  = exp(-normR * normR * 2.2) * (1.0 - smoothstep(0.68, 1.0, sNorm));
+                        float outerIon  = exp(-pow((normR - 0.62) / 0.36, 2.0)) * (1.0 - smoothstep(0.55, 0.96, sNorm));
+                        vec3 stepCol = vec3(0.96, 0.98, 1.0) * innerCore * 2.5
+                                     + mix(vec3(0.86, 0.38, 0.84), vec3(1.0, 0.46, 0.14), 0.5) * midPlume * 1.3
+                                     + vec3(0.12, 0.42, 0.98) * outerIon * 1.1;
+                        wakeAccum += (1.0 - wakeAlpha) * stepCol * dt * 0.9 * uTailIntensity;
+                        wakeAlpha += (1.0 - wakeAlpha) * (1.0 - exp(-(innerCore + midPlume) * dt)) * 0.55;
+                      }
+                    }
+                    t += dt;
+                  }
+                }
+              }
+              vec3 hdr = bgColor * (1.0 - wakeAlpha * 0.65) + wakeAccum;
+              vec3 mapped = pow(clamp((hdr * (2.51 * hdr + 0.03)) / (hdr * (2.43 * hdr + 0.59) + 0.14), 0.0, 1.0), vec3(1.0 / 2.2));
+              gl_FragColor = vec4(mapped, 1.0);
+            }
+          `,
+          uniforms: meteorUniforms,
+          depthWrite: false,
+          depthTest: false
+        })
+      ));
+
+      const bhScene = new THREE.Scene();
+      const bhUniforms = {
+        uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+        uTime: { value: state.simTime },
+        uJetTime: { value: state.jetTime },
+        uRotationSpeed: { value: state.rotationSpeed },
+        uGravityWarp: { value: state.gravityWarp },
+        uJetEmission: { value: state.jetEmission },
+        uParticleDensity: { value: state.particleDensity },
+        uCamPos: { value: new THREE.Vector3() },
+        uCamForward: { value: new THREE.Vector3() },
+        uCamRight: { value: new THREE.Vector3() },
+        uCamUp: { value: new THREE.Vector3() },
+        uFovTan: { value: Math.tan(THREE.MathUtils.degToRad(38 * 0.5)) }
+      };
+
+      bhScene.add(new THREE.Mesh(
+        new THREE.PlaneBufferGeometry(2, 2),
+        new THREE.ShaderMaterial({
+          vertexShader: quadVertexShader,
+          fragmentShader: `
+            precision mediump float;
+            uniform vec2 uResolution;
+            uniform float uTime;
+            uniform float uGravityWarp;
+            uniform float uJetEmission;
+            uniform float uParticleDensity;
+            uniform vec3 uCamPos;
+            uniform vec3 uCamForward;
+            uniform vec3 uCamRight;
+            uniform vec3 uCamUp;
+            uniform float uFovTan;
+
+            float hash31(vec3 p) {
+              p = fract(p * 0.1031);
+              p += dot(p, p.yzx + 33.33);
+              return fract((p.x + p.y) * p.z);
+            }
+            float fastNoise(vec3 x) {
+              vec3 i = floor(x), f = fract(x);
+              f = f * f * (3.0 - 2.0 * f);
+              return mix(
+                mix(mix(hash31(i), hash31(i + vec3(1,0,0)), f.x),
+                    mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+                mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+                    mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y),
+                f.z
+              ) * 2.0 - 1.0;
+            }
+            void main() {
+              vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution.xy) / uResolution.y;
+              vec3 rayPos = uCamPos;
+              vec3 rayDir = normalize(uCamForward + uv.x * uFovTan * uCamRight + uv.y * uFovTan * uCamUp);
+              vec3 hVec = cross(rayPos, rayDir);
+              float h2 = dot(hVec, hVec);
+              vec3 accumColor = vec3(0.0);
+              float transmittance = 1.0;
+              bool swallowed = false;
+              for (int i = 0; i < 48; i++) {
+                float r2 = dot(rayPos, rayPos), r = sqrt(r2);
+                if (r <= 1.0) { swallowed = true; break; }
+                if (r > 22.0 && dot(rayPos, rayDir) > 0.0) break;
+                float dt = clamp(min(max(0.06, (r - 1.0) * 0.25), max(0.065, abs(rayPos.y) * 0.55)), 0.06, 0.65);
+                vec3 nextDir = normalize(rayDir - (1.5 * uGravityWarp * h2 * rayPos / (r2 * r2 * r + 0.0001)) * dt);
+                vec3 midPos = rayPos + 0.5 * dt * rayDir;
+                if (abs(midPos.y) < 0.75 && r > 1.28 && r < 12.5) {
+                  float angle = atan(midPos.z, midPos.x);
+                  float n = fastNoise(vec3(cos(angle) * 2.0, sin(angle) * 2.0, r * 1.3 - uTime));
+                  float density = exp(-midPos.y * midPos.y * 28.0) * smoothstep(1.28, 1.8, r) * (1.0 - smoothstep(6.0, 12.5, r)) * (0.6 + 0.4 * n) * uParticleDensity;
+                  vec3 col = mix(vec3(0.784, 0.392, 0.157), vec3(0.941, 0.627, 0.314), exp(-(r - 1.28) * 0.25));
+                  float sa = 1.0 - exp(-density * dt * 2.5);
+                  accumColor += transmittance * col * sa * 1.4;
+                  transmittance *= (1.0 - sa);
+                }
+                if (midPos.y > 1.0 && length(midPos.xz) < 2.8) {
+                  float h = midPos.y - 1.0;
+                  float coneR = 0.22 + 0.24 * pow(h, 0.74);
+                  float mask = exp(-dot(midPos.xz, midPos.xz) / (coneR * coneR)) * exp(-h * 0.28) * uJetEmission;
+                  accumColor += transmittance * mix(vec3(0.95, 0.99, 1.0), vec3(0.38, 0.64, 0.95), clamp(h / 4.5, 0.0, 1.0)) * mask * dt;
+                }
+                rayPos += rayDir * dt;
+                rayDir = nextDir;
+              }
+              if (!swallowed) {
+                float starVal = smoothstep(0.92, 1.0, hash31(floor(rayDir * 140.0)));
+                accumColor += transmittance * vec3(0.9, 0.85, 1.0) * starVal;
+              }
+              vec3 mapped = pow(clamp((accumColor * (2.51 * accumColor + 0.03)) / (accumColor * (2.43 * accumColor + 0.59) + 0.14), 0.0, 1.0), vec3(1.0 / 2.2));
+              gl_FragColor = vec4(mapped, 1.0);
+            }
+          `,
+          uniforms: bhUniforms,
+          depthWrite: false,
+          depthTest: false
+        })
+      ));
+
+      // ============================================================================
+      // 6. CAMERA ORBITING & BASIS SYNCHRONIZATION
+      // ============================================================================
+      function updateCameraBasis() {
+        const damp = 0.14;
+        state.camTheta += (state.targetTheta - state.camTheta) * damp;
+        state.camPhi   += (state.targetPhi   - state.camPhi)   * damp;
+        state.camDist  += (state.targetDist  - state.camDist)  * damp;
+        state.camRoll  += (state.targetRoll  - state.camRoll)  * damp;
+        state.panX     += (state.targetPanX  - state.panX)     * damp;
+        state.panY     += (state.targetPanY  - state.panY)     * damp;
+
+        const cosPhi = Math.cos(state.camPhi);
+        const sinPhi = Math.sin(state.camPhi);
+        const cosTheta = Math.cos(state.camTheta);
+        const sinTheta = Math.sin(state.camTheta);
+
+        const rawPos = new THREE.Vector3(
+          state.camDist * cosPhi * sinTheta,
+          state.camDist * sinPhi,
+          state.camDist * cosPhi * cosTheta
+        );
+
+        const forward = rawPos.clone().negate().normalize();
+        const worldUp = new THREE.Vector3(0, 1, 0);
+        const right0 = new THREE.Vector3().crossVectors(forward, worldUp).normalize();
+        const up0 = new THREE.Vector3().crossVectors(right0, forward).normalize();
+
+        const cosR = Math.cos(state.camRoll);
+        const sinR = Math.sin(state.camRoll);
+
+        const right = right0.clone().multiplyScalar(cosR).add(up0.clone().multiplyScalar(sinR)).normalize();
+        const up = up0.clone().multiplyScalar(cosR).sub(right0.clone().multiplyScalar(sinR)).normalize();
+
+        const followCenter = new THREE.Vector3();
+        if (state.mode === 'spaceship') {
+          followCenter.copy(spaceshipRoot.position);
+          if (state.meteorEjected && ejectedMeteorGroup.visible) {
+            const trackU = Math.min(1.0, Math.max(0.0, (state.explosionTimer - 0.5) / 1.9));
+            followCenter.lerp(ejectedMeteorGroup.position, trackU * 0.62);
+          }
+        }
+
+        const shakeOffset = new THREE.Vector3();
+        if (state.cameraShake > 0.002) {
+          shakeOffset.set(
+            (Math.random() - 0.5) * state.cameraShake,
+            (Math.random() - 0.5) * state.cameraShake,
+            (Math.random() - 0.5) * state.cameraShake
+          );
+        }
+
+        const finalPos = followCenter.clone()
+          .add(rawPos)
+          .addScaledVector(right, state.panX)
+          .addScaledVector(up, state.panY)
+          .add(shakeOffset);
+
+        const targetPt = followCenter.clone()
+          .addScaledVector(right, state.panX)
+          .addScaledVector(up, state.panY)
+          .add(shakeOffset);
+
+        worldCamera.position.copy(finalPos);
+        worldCamera.up.copy(up);
+        worldCamera.lookAt(targetPt);
+        worldCamera.updateMatrixWorld();
+
+        if (lockRingMesh.visible) {
+          lockRingMesh.position.copy(spaceshipRoot.position);
+          lockRingMesh.quaternion.copy(worldCamera.quaternion);
+        }
+
+        meteorUniforms.uCamPos.value.copy(finalPos);
+        meteorUniforms.uCamForward.value.copy(forward);
+        meteorUniforms.uCamRight.value.copy(right);
+        meteorUniforms.uCamUp.value.copy(up);
+
+        bhUniforms.uCamPos.value.copy(finalPos);
+        bhUniforms.uCamForward.value.copy(forward);
+        bhUniforms.uCamRight.value.copy(right);
+        bhUniforms.uCamUp.value.copy(up);
+      }
+
+      // ============================================================================
+      // 7. POINTER / TOUCH / WHEEL INTERACTION
+      // ============================================================================
+      let isDragging = false;
+      let isPanning = false;
+      let prevPointerX = 0;
+      let prevPointerY = 0;
+      let initialPinchDist = null;
+
+      container.addEventListener('pointerdown', function (e) {
+        ensureAudio();
+        if (e.target !== renderer.domElement) return;
+        isDragging = true;
+        isPanning = e.shiftKey || e.button === 2;
+        prevPointerX = e.clientX;
+        prevPointerY = e.clientY;
+        container.setPointerCapture(e.pointerId);
+      });
+
+      container.addEventListener('pointermove', function (e) {
+        if (!isDragging) return;
+        const dx = e.clientX - prevPointerX;
+        const dy = e.clientY - prevPointerY;
+        prevPointerX = e.clientX;
+        prevPointerY = e.clientY;
+
+        if (isPanning) {
+          const panScale = state.targetDist * 0.0015;
+          state.targetPanX -= dx * panScale;
+          state.targetPanY += dy * panScale;
+        } else {
+          const cosR = Math.cos(state.camRoll);
+          const sinR = Math.sin(state.camRoll);
+          const localDx = dx * cosR - dy * sinR;
+          const localDy = dx * sinR + dy * cosR;
+
+          state.targetTheta -= localDx * 0.0055;
+          state.targetPhi = Math.max(-1.38, Math.min(1.38, state.targetPhi + localDy * 0.0055));
+          clearActivePresetHighlight();
+        }
+      });
+
+      function endPointerDrag(e) {
+        if (!isDragging) return;
+        isDragging = false;
+        try {
+          container.releasePointerCapture(e.pointerId);
+        } catch (err) {}
+      }
+
+      container.addEventListener('pointerup', endPointerDrag);
+      container.addEventListener('pointercancel', endPointerDrag);
+      container.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+      container.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        const zoomFactor = 1.0 + Math.sign(e.deltaY) * 0.08;
+        state.targetDist = Math.max(4.5, Math.min(24.0, state.targetDist * zoomFactor));
+      }, { passive: false });
+
+      container.addEventListener('touchstart', function (e) {
+        ensureAudio();
+        if (e.touches.length === 2) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          initialPinchDist = Math.hypot(dx, dy);
+        }
+      }, { passive: true });
+
+      container.addEventListener('touchmove', function (e) {
+        if (e.touches.length === 2 && initialPinchDist) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          const ratio = initialPinchDist / Math.max(dist, 10);
+          state.targetDist = Math.max(4.5, Math.min(24.0, state.targetDist * (0.85 + 0.15 * ratio)));
+          initialPinchDist = dist;
+        }
+      }, { passive: true });
+
+      // ============================================================================
+      // 8. UI SLIDERS, ACTION BUTTONS & SCENE SWITCHER
+      // ============================================================================
+      const sliderRotation = document.getElementById('slider-rotation');
+      const sliderGravity  = document.getElementById('slider-gravity');
+      const sliderJet      = document.getElementById('slider-jet');
+      const sliderDensity  = document.getElementById('slider-density');
+
+      const valRotation = document.getElementById('val-rotation');
+      const valGravity  = document.getElementById('val-gravity');
+      const valJet      = document.getElementById('val-jet');
+      const valDensity  = document.getElementById('val-density');
+
+      const simTitle = document.getElementById('sim-title');
+      const panelHeading = document.getElementById('panel-heading');
+      const telemetryLabel1 = document.getElementById('telemetry-label-1');
+      const telemetryLabel2 = document.getElementById('telemetry-label-2');
+      const telemetryVal1 = document.getElementById('telemetry-val-1');
+      const readoutSpin = document.getElementById('readout-spin');
+
+      const labelSlider1 = document.getElementById('label-slider-1');
+      const labelSlider2 = document.getElementById('label-slider-2');
+      const labelSlider3 = document.getElementById('label-slider-3');
+      const labelSlider4 = document.getElementById('label-slider-4');
+
+      function syncUIValues() {
+        state.targetDistance = Math.round(260 * state.gravityWarp);
+        valRotation.textContent = state.rotationSpeed.toFixed(2) + '×';
+        valGravity.textContent  = state.mode === 'spaceship'
+          ? (state.targetDistance + ' m')
+          : (state.gravityWarp.toFixed(2) + (state.mode === 'meteor' ? '×' : ' G'));
+        valJet.textContent      = state.jetEmission.toFixed(2) + '×';
+        valDensity.textContent  = state.particleDensity.toFixed(2) + '×';
+
+        if (state.mode === 'spaceship') {
+          updateShipHUD();
+        } else if (state.mode === 'meteor') {
+          const velKms = (38.0 + state.rotationSpeed * 34.4).toFixed(1);
+          const tempK  = Math.round(7400 + state.jetEmission * 7400).toLocaleString();
+          if (telemetryVal1) telemetryVal1.textContent = velKms + ' km/s';
+          if (readoutSpin) readoutSpin.textContent = tempK + ' K';
+        } else {
+          const aStar = Math.min(0.998, (0.55 + 0.39 * (state.rotationSpeed / 1.5)));
+          if (telemetryVal1) telemetryVal1.textContent = '6.5 × 10⁹ M☉';
+          if (readoutSpin) readoutSpin.textContent = aStar.toFixed(2) + 'c';
+        }
+
+        meteorUniforms.uRotationSpeed.value = state.rotationSpeed;
+        meteorUniforms.uBowShockGlow.value  = state.gravityWarp;
+        meteorUniforms.uTailIntensity.value = state.jetEmission;
+        meteorUniforms.uSparkDensity.value  = state.particleDensity;
+
+        bhUniforms.uRotationSpeed.value   = state.rotationSpeed;
+        bhUniforms.uGravityWarp.value     = state.gravityWarp;
+        bhUniforms.uJetEmission.value     = state.jetEmission;
+        bhUniforms.uParticleDensity.value = state.particleDensity;
+      }
+
+      sliderRotation.addEventListener('input', function (e) {
+        state.rotationSpeed = parseFloat(e.target.value);
+        syncUIValues();
+      });
+
+      sliderGravity.addEventListener('input', function (e) {
+        state.gravityWarp = parseFloat(e.target.value);
+        syncUIValues();
+      });
+
+      sliderJet.addEventListener('input', function (e) {
+        state.jetEmission = parseFloat(e.target.value);
+        syncUIValues();
+      });
+
+      sliderDensity.addEventListener('input', function (e) {
+        state.particleDensity = parseFloat(e.target.value);
+        syncUIValues();
+      });
+
+      document.getElementById('btn-fire-missile').addEventListener('click', function () {
+        ensureAudio();
+        launchInterceptorMissile();
+      });
+
+      document.getElementById('btn-respawn-ship').addEventListener('click', function () {
+        ensureAudio();
+        resetSpaceshipSequence();
+      });
+
+      document.getElementById('toggle-sfx').addEventListener('change', function (e) {
+        state.sfxEnabled = e.target.checked;
+      });
+
+      // Mode Switcher
+      const modeButtons = document.querySelectorAll('.mode-btn');
+      function setSimulationMode(mode) {
+        state.mode = mode;
+        modeButtons.forEach(function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-mode') === mode);
+        });
+
+        const isShip = (mode === 'spaceship');
+        flightBanner.classList.toggle('hidden', !isShip);
+        shipActionBar.classList.toggle('hidden', !isShip);
+        statusBadge.classList.toggle('hidden', !isShip);
+
+        if (mode === 'spaceship') {
+          simTitle.textContent = 'U.S.S. WAYFARER — Concentric Ring-Ship & Orbital Strike';
+          panelHeading.textContent = 'WAYFARER Ring-Ship & VFX Controls';
+          telemetryLabel1.textContent = 'DISTANCE FLOWN';
+          telemetryLabel2.textContent = 'HULL INTEGRITY';
+          labelSlider1.textContent = 'Spaceship Flight & Ring Spin';
+          labelSlider2.textContent = 'Travel Distance Before Missile';
+          labelSlider3.textContent = 'Missile Homing Velocity';
+          labelSlider4.textContent = 'Fireball Scale & Ring Debris';
+          resetSpaceshipSequence();
+        } else if (mode === 'meteor') {
+          simTitle.textContent = 'Hypersonic Bolide Meteoroid — Tapered 3D Plasma Wake';
+          panelHeading.textContent = 'Bolide & Plasma Wake Parameters';
+          telemetryLabel1.textContent = 'VELOCITY';
+          telemetryLabel2.textContent = 'CORE TEMP';
+          labelSlider1.textContent = 'Hypersonic Entry & Tumble Speed';
+          labelSlider2.textContent = 'Bow Shock & Molten Fissure Glow';
+          labelSlider3.textContent = 'Plasma Tail & Ion Plume Intensity';
+          labelSlider4.textContent = 'Debris Fragments & Spark Density';
+        } else {
+          simTitle.textContent = 'M87* Active Supermassive Black Hole';
+          panelHeading.textContent = 'Relativistic Simulation Parameters';
+          telemetryLabel1.textContent = 'MASS';
+          telemetryLabel2.textContent = 'SPIN (a*)';
+          labelSlider1.textContent = 'Accretion Disk Rotation Speed';
+          labelSlider2.textContent = 'Gravitational Warping Intensity';
+          labelSlider3.textContent = 'Plasma Jet Emission Rate';
+          labelSlider4.textContent = 'Turbulence & Particle Density';
+        }
+        applyCameraPreset('reference');
+        syncUIValues();
+      }
+
+      modeButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          setSimulationMode(btn.getAttribute('data-mode'));
+        });
+      });
+
+      // Pause / Resume
+      const btnPause = document.getElementById('btn-pause');
+      btnPause.addEventListener('click', function () {
+        state.paused = !state.paused;
+        btnPause.textContent = state.paused ? 'Resume' : 'Pause';
+        btnPause.classList.toggle('bg-cyan-600/40', state.paused);
+        btnPause.classList.toggle('border-cyan-400', state.paused);
+      });
+
+      // Reset
+      const btnReset = document.getElementById('btn-reset');
+      btnReset.addEventListener('click', function () {
+        state.rotationSpeed   = DEFAULTS.rotationSpeed;
+        state.gravityWarp     = DEFAULTS.gravityWarp;
+        state.jetEmission     = DEFAULTS.jetEmission;
+        state.particleDensity = DEFAULTS.particleDensity;
+
+        sliderRotation.value = state.rotationSpeed;
+        sliderGravity.value  = state.gravityWarp;
+        sliderJet.value      = state.jetEmission;
+        sliderDensity.value  = state.particleDensity;
+
+        if (state.mode === 'spaceship') resetSpaceshipSequence();
+        applyCameraPreset('reference');
+        syncUIValues();
+      });
+
+      const toggleAutoOrbit = document.getElementById('toggle-autoorbit');
+      toggleAutoOrbit.addEventListener('change', function (e) {
+        state.autoOrbit = e.target.checked;
+      });
+
+      const presetButtons = document.querySelectorAll('.preset-btn');
+      function clearActivePresetHighlight() {
+        presetButtons.forEach(function (btn) {
+          btn.classList.remove('active');
+        });
+      }
+
+      function applyCameraPreset(presetName) {
+        clearActivePresetHighlight();
+        const activeBtn = document.querySelector('.preset-btn[data-preset="' + presetName + '"]');
+        if (activeBtn) activeBtn.classList.add('active');
+
+        if (state.mode === 'spaceship') {
+          if (presetName === 'reference') {
+            // Exact 3/4 elevated angle & roll framing the WAYFARER from image_0abce0.jpg!
+            state.targetTheta = DEFAULTS.camTheta;
+            state.targetPhi   = DEFAULTS.camPhi;
+            state.targetDist  = DEFAULTS.camDist;
+            state.targetRoll  = DEFAULTS.camRoll;
+            state.targetPanX  = DEFAULTS.panX;
+            state.targetPanY  = DEFAULTS.panY;
+          } else if (presetName === 'edge') {
+            // Close-up of the "WAYFARER" hull lettering, solar panels & central dome window galleries
+            state.targetTheta = 0.52;
+            state.targetPhi   = 0.28;
+            state.targetDist  = 6.9;
+            state.targetRoll  = -0.06;
+            state.targetPanX  = 0.35;
+            state.targetPanY  = -0.05;
+          } else if (presetName === 'polar') {
+            // High top-down orbital view showcasing the concentric solar rings & 4 radial spoke tunnels
+            state.targetTheta = 0.0;
+            state.targetPhi   = 1.15;
+            state.targetDist  = 11.2;
+            state.targetRoll  = -0.08;
+            state.targetPanX  = 0.0;
+            state.targetPanY  = 0.0;
+          }
+        } else if (state.mode === 'meteor') {
+          if (presetName === 'reference') {
+            state.targetTheta = 0.0;
+            state.targetPhi   = 0.0;
+            state.targetDist  = 11.5;
+            state.targetRoll  = 0.0;
+            state.targetPanX  = 0.0;
+            state.targetPanY  = 0.0;
+          } else if (presetName === 'edge') {
+            state.targetTheta = 0.35;
+            state.targetPhi   = -0.15;
+            state.targetDist  = 7.2;
+            state.targetRoll  = 0.05;
+            state.targetPanX  = 1.1;
+            state.targetPanY  = -0.7;
+          } else {
+            state.targetTheta = -0.55;
+            state.targetPhi   = 0.25;
+            state.targetDist  = 10.5;
+            state.targetRoll  = -0.12;
+            state.targetPanX  = 0.0;
+            state.targetPanY  = 0.0;
+          }
+        } else {
+          if (presetName === 'reference') {
+            state.targetTheta = 0.0;
+            state.targetPhi   = 0.34;
+            state.targetDist  = 10.2;
+            state.targetRoll  = -0.44;
+            state.targetPanX  = 0.0;
+            state.targetPanY  = -0.25;
+          } else if (presetName === 'edge') {
+            state.targetTheta = 0.35;
+            state.targetPhi   = 0.06;
+            state.targetDist  = 8.6;
+            state.targetRoll  = -0.12;
+            state.targetPanX  = 0.0;
+            state.targetPanY  = 0.0;
+          } else {
+            state.targetTheta = -0.5;
+            state.targetPhi   = 0.92;
+            state.targetDist  = 11.4;
+            state.targetRoll  = -0.32;
+            state.targetPanX  = 0.0;
+            state.targetPanY  = -0.4;
+          }
+        }
+      }
+
+      presetButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          applyCameraPreset(btn.getAttribute('data-preset'));
+        });
+      });
+
+      const btnToggleHud = document.getElementById('btn-toggle-hud');
+      const labelToggleHud = document.getElementById('label-toggle-hud');
+      const controlPanel = document.getElementById('control-panel');
+      let hudVisible = true;
+
+      btnToggleHud.addEventListener('click', function () {
+        hudVisible = !hudVisible;
+        if (hudVisible) {
+          controlPanel.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-4');
+          labelToggleHud.textContent = 'Hide Controls';
+        } else {
+          controlPanel.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
+          labelToggleHud.textContent = 'Show Controls';
+        }
+      });
+
+      // ============================================================================
+      // 9. WINDOW RESIZE & 60 FPS ANIMATION LOOP
+      // ============================================================================
+      function onWindowResize() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        renderer.setSize(w, h);
+        worldCamera.aspect = w / h;
+        worldCamera.updateProjectionMatrix();
+        shipSkyUniforms.uResolution.value.set(w, h);
+        meteorUniforms.uResolution.value.set(w, h);
+        bhUniforms.uResolution.value.set(w, h);
+      }
+      window.addEventListener('resize', onWindowResize);
+
+      const readoutFps = document.getElementById('readout-fps');
+      let frameCount = 0;
+      let lastFpsUpdate = performance.now();
+      let prevFrameTime = performance.now();
+      let ionPlumeSpawnAccum = 0.0;
+
+      function updateSpaceshipSimulation(dt, now) {
+        state.cameraShake *= Math.pow(0.08, dt);
+        shipSkyUniforms.uFlash.value *= Math.pow(0.18, dt);
+        shipSkyUniforms.uTime.value = state.simTime;
+        sharedHullUniforms.uTime.value = state.simTime;
+
+        if (state.shipPhase === 'cruising' || state.shipPhase === 'missile_inbound') {
+          // WAYFARER glides smoothly through deep space across the 0:00 - 0:15 piano intro
+          const flightVel = 0.46 * state.rotationSpeed;
+          spaceshipRoot.position.x += flightVel * dt;
+          spaceshipRoot.position.y = Math.sin(now * 0.0018) * 0.06;
+
+          // Subtle artificial-gravity yaw oscillation so "WAYFARER" lettering stays prominently facing the camera!
+          ringSpinAngle = Math.sin(now * 0.00055 * state.rotationSpeed) * 0.14;
+          spaceshipRoot.rotation.y = ringSpinAngle;
+
+          // Synchronize ship center and spin angle with the custom polar deck shader
+          for (let m = 0; m < allWayfarerMats.length; m++) {
+            allWayfarerMats[m].uniforms.uShipCenter.value.copy(spaceshipRoot.position);
+            allWayfarerMats[m].uniforms.uRingSpinAngle.value = ringSpinAngle;
+          }
+
+          state.distanceTraveled += dt * 88.0 * state.rotationSpeed;
+
+          // Emit 3D luminous cyan-blue ion drive billows from the left-rear rim of the saucer (matching image_0abce0.jpg!)
+          ionPlumeSpawnAccum += dt;
+          if (ionPlumeSpawnAccum > 0.075) {
+            ionPlumeSpawnAccum = 0.0;
+            const plumeAng = Math.PI + (Math.random() - 0.5) * 0.55;
+            const rimPos = spaceshipRoot.position.clone().add(
+              new THREE.Vector3(Math.cos(plumeAng) * 3.85, (Math.random() - 0.5) * 0.25, Math.sin(plumeAng) * 3.85)
+            );
+            spawnVolumetricBillow(
+              rimPos,
+              new THREE.Vector3(-2.6 - Math.random() * 1.4, 0.15 + (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.6),
+              0.42,
+              1.65,
+              0.75,
+              1.0,
+              2.0 // Cyan Ion Drive Plume mode
+            );
+          }
+
+          const bgmShipT = getMusicTime(state.simTime);
+          const beatT = (bgmShipT >= 0 && bgmShipT < 20.0) ? Math.max(state.simTime, bgmShipT) : state.simTime;
+
+          // 0:00 - 0:11.5: Soft Piano Intro cruise -> Missile locks on right at 0:11.5
+          if (state.shipPhase === 'cruising' && beatT >= 11.5) {
+            launchInterceptorMissile();
+          }
+
+          if (state.shipPhase === 'missile_inbound') {
+            const targetPos = spaceshipRoot.position.clone().add(new THREE.Vector3(-1.1, 0.30, 0.4));
+            const toTarget = targetPos.clone().sub(missileGroup.position);
+            const dist = toTarget.length();
+            // Paced cleanly over 0:11.5 .. 0:15.3 so impact strikes right on the 0:15.3 downbeat
+            const timeRemaining = Math.max(0.12, 15.3 - beatT);
+            const missileSpeed = Math.max(6.5, dist / timeRemaining);
+
+            if (beatT >= 15.3 || (dist <= 0.65 && beatT >= 14.8)) {
+              triggerCatastrophicDestruction();
+            } else {
+              const moveDir = toTarget.normalize();
+              missileGroup.position.addScaledVector(moveDir, missileSpeed * dt);
+              const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), moveDir);
+              missileGroup.quaternion.copy(quat);
+
+              const pulse = 0.88 + 0.20 * Math.sin(now * 0.025);
+              lockRingMesh.scale.setScalar(pulse);
+
+              // Fiery missile exhaust trail
+              spawnVolumetricBillow(
+                missileGroup.position.clone().addScaledVector(moveDir, -0.55),
+                moveDir.clone().multiplyScalar(-2.4).add(new THREE.Vector3(
+                  (Math.random() - 0.5) * 0.4,
+                  (Math.random() - 0.5) * 0.4,
+                  (Math.random() - 0.5) * 0.4
+                )),
+                0.22,
+                0.85,
+                0.52,
+                0.95,
+                Math.random() > 0.5 ? 1.0 : 0.0
+              );
+            }
+          }
+
+          updateShipHUD();
+        } else if (state.shipPhase === 'destroyed') {
+          state.explosionTimer += dt;
+          sharedHullUniforms.uBlastIntensity.value = Math.max(0.4, 5.4 * state.particleDensity * Math.exp(-state.explosionTimer * 0.42));
+
+          // Continuously feed fresh rolling cauliflower fireball & rising dark smoke billows during the first 2.5 seconds
+          if (state.explosionTimer < 2.5 && Math.random() < 0.68) {
+            const blastPos = sharedHullUniforms.uBlastPos.value;
+            const isSmoke = Math.random() < 0.38;
+            const offset = new THREE.Vector3(
+              (Math.random() - 0.5) * 2.6,
+              (isSmoke ? 0.9 : 0.0) + (Math.random() - 0.4) * 1.8,
+              (Math.random() - 0.5) * 2.6
+            );
+            const vel = new THREE.Vector3(
+              (Math.random() - 0.5) * 1.8,
+              (isSmoke ? 1.4 : 0.6) + Math.random() * 1.4,
+              (Math.random() - 0.5) * 1.8
+            );
+            spawnVolumetricBillow(
+              blastPos.clone().add(offset),
+              vel,
+              0.75 + Math.random() * 0.65,
+              2.3 + Math.random() * 1.6,
+              1.6 + Math.random() * 1.0,
+              isSmoke ? 1.0 : (0.85 + Math.random() * 0.4),
+              isSmoke ? 1.0 : 0.0
+            );
+          }
+
+          // Drift and tumble all 18 3D WAYFARER ring sectors, spoke tunnels, central dome, and dishes!
+          for (let i = 0; i < destructibleParts.length; i++) {
+            const part = destructibleParts[i];
+            part.position.addScaledVector(part.userData.vel, dt);
+            part.userData.vel.multiplyScalar(Math.pow(0.93, dt * 60.0));
+            part.rotation.x += part.userData.angVel.x * dt;
+            part.rotation.y += part.userData.angVel.y * dt;
+            part.rotation.z += part.userData.angVel.z * dt;
+          }
+
+          // Update 45 rim-lit wreckage chunks
+          for (let i = 0; i < SHARD_COUNT; i++) {
+            const sh = shards[i];
+            if (!sh.mesh.visible) continue;
+            sh.mesh.position.addScaledVector(sh.vel, dt);
+            sh.vel.multiplyScalar(Math.pow(0.96, dt * 60.0));
+            sh.mesh.rotation.x += sh.angVel.x * dt;
+            sh.mesh.rotation.y += sh.angVel.y * dt;
+            sh.mesh.rotation.z += sh.angVel.z * dt;
+          }
+
+          // Auto-ejection: blazing 3D meteor shoots directly out from inside exploding core toward foreground/bottom-right
+          if (state.explosionTimer >= 0.48 && !state.meteorEjected) {
+            state.meteorEjected = true;
+            const epic = sharedHullUniforms.uBlastPos.value;
+            ejectedMeteorGroup.position.copy(epic);
+            ejectedMeteorGroup.scale.setScalar(0.85);
+            ejectedMeteorGroup.visible = true;
+
+            // Compute exact foreground + bottom-right trajectory in current camera view basis
+            const camFwd = new THREE.Vector3();
+            worldCamera.getWorldDirection(camFwd);
+            const camRight = new THREE.Vector3().crossVectors(camFwd, worldCamera.up).normalize();
+            const camUp = new THREE.Vector3().crossVectors(camRight, camFwd).normalize();
+            meteorDir.copy(camRight).multiplyScalar(0.72).addScaledVector(camUp, -0.44).addScaledVector(camFwd, -0.54).normalize();
+            meteorVel.copy(meteorDir).multiplyScalar(4.8);
+            ejectedMeteorGroup.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), meteorDir);
+          }
+
+          if (state.meteorEjected && ejectedMeteorGroup.visible) {
+            const mAge = state.explosionTimer - 0.48;
+            const speed = 5.4 + mAge * mAge * 10.5;
+            meteorVel.copy(meteorDir).multiplyScalar(speed);
+            ejectedMeteorGroup.position.addScaledVector(meteorVel, dt);
+            meteorRockMesh.rotation.x += dt * 4.5;
+            meteorRockMesh.rotation.y += dt * 3.2;
+            const pulseS = 0.92 + Math.sin(now * 0.03) * 0.08;
+            bowShockMesh.scale.set(1.25 * pulseS, pulseS, pulseS);
+
+            meteorEmberTimer.acc += dt;
+            if (meteorEmberTimer.acc > 0.04) {
+              meteorEmberTimer.acc = 0.0;
+              spawnVolumetricBillow(
+                ejectedMeteorGroup.position.clone().addScaledVector(meteorDir, -0.65),
+                meteorDir.clone().multiplyScalar(-2.4).add(new THREE.Vector3(
+                  (Math.random() - 0.5) * 0.9,
+                  (Math.random() - 0.5) * 0.9,
+                  (Math.random() - 0.5) * 0.9
+                )),
+                0.35,
+                1.45,
+                0.68,
+                1.15,
+                Math.random() > 0.35 ? 0.0 : 2.0
+              );
+            }
+          }
+
+          // Smooth flash + dark space crossfade directly into meteor.html?autoplay=1 at ~0:18.0
+          if ((state.explosionTimer >= 2.05 || getMusicTime(state.simTime) >= 17.5) && shipExitOverlay && !shipExitOverlay.classList.contains('active')) {
+            shipExitOverlay.classList.add('active');
+          }
+          if ((state.explosionTimer >= 2.70 || getMusicTime(state.simTime) >= 18.0) && !state.redirectTriggered) {
+            state.redirectTriggered = true;
+            if (!urlParams.has('noredirect')) {
+              navigateNextScene('meteor.html?autoplay=1');
+            } else {
+              resetSpaceshipSequence();
+            }
+          }
+        }
+
+        // Update active volumetric billows
+        for (let i = 0; i < PUFF_COUNT; i++) {
+          const p = puffs[i];
+          if (!p.active) continue;
+          p.age += dt;
+          if (p.age >= p.maxAge) {
+            p.active = false;
+            p.mesh.visible = false;
+            continue;
+          }
+          const prog = p.age / p.maxAge;
+          p.mesh.position.addScaledVector(p.vel, dt);
+          p.vel.multiplyScalar(Math.pow(0.95, dt * 60.0));
+          p.mesh.scale.setScalar(p.startScale + (p.endScale - p.startScale) * Math.pow(prog, 0.7));
+
+          p.mat.uniforms.uHeat.value = p.initHeat * (1.0 - prog * 0.52);
+          const fadeIn = Math.min(1.0, prog * 7.0);
+          const fadeOut = 1.0 - Math.pow(prog, 1.8);
+          p.mat.uniforms.uOpacity.value = fadeIn * fadeOut * 0.94;
+        }
+
+        // Update 150 radial shrapnel tracer streaks
+        let streaksUpdated = false;
+        for (let i = 0; i < STREAK_COUNT; i++) {
+          const st = streakData[i];
+          if (st.age < st.maxAge) {
+            st.age += dt;
+            st.pos.addScaledVector(st.vel, dt);
+            st.vel.multiplyScalar(Math.pow(0.95, dt * 60.0));
+
+            const dir = st.vel.clone().normalize();
+            const curLen = st.len * (1.0 - st.age / st.maxAge);
+            streakPositions[i * 6]     = st.pos.x;
+            streakPositions[i * 6 + 1] = st.pos.y;
+            streakPositions[i * 6 + 2] = st.pos.z;
+            streakPositions[i * 6 + 3] = st.pos.x - dir.x * curLen;
+            streakPositions[i * 6 + 4] = st.pos.y - dir.y * curLen;
+            streakPositions[i * 6 + 5] = st.pos.z - dir.z * curLen;
+            streaksUpdated = true;
+
+            if (st.age >= st.maxAge) {
+              streakPositions[i * 6 + 1] = -999;
+              streakPositions[i * 6 + 4] = -999;
+            }
+          }
+        }
+        if (streaksUpdated) {
+          streakGeo.attributes.position.needsUpdate = true;
+        }
+      }
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+
+        const dt = Math.min((now - prevFrameTime) * 0.001, 0.1);
+        prevFrameTime = now;
+
+        frameCount++;
+        if (now - lastFpsUpdate >= 500) {
+          const fps = Math.round((frameCount * 1000) / (now - lastFpsUpdate));
+          if (readoutFps) readoutFps.textContent = String(Math.min(fps, 120));
+          frameCount = 0;
+          lastFpsUpdate = now;
+        }
+
+        if (!state.paused && !state.landscapeBlocked) {
+          state.simTime += dt * state.rotationSpeed;
+          state.jetTime += dt * (0.55 + 0.65 * state.jetEmission);
+
+          if (state.mode === 'spaceship') {
+            updateSpaceshipSimulation(dt, now);
+          } else {
+            meteorUniforms.uTime.value = state.simTime;
+            meteorUniforms.uJetTime.value = state.jetTime;
+            bhUniforms.uTime.value = state.simTime;
+            bhUniforms.uJetTime.value = state.jetTime;
+          }
+
+          if (state.autoOrbit && !isDragging) {
+            state.targetTheta += dt * 0.24;
+          }
+        }
+
+        updateCameraBasis();
+
+        renderer.clear();
+        if (state.mode === 'spaceship') {
+          renderer.render(shipSkyScene, quadCamera);
+          renderer.clearDepth();
+          renderer.render(shipScene, worldCamera);
+        } else if (state.mode === 'meteor') {
+          renderer.render(meteorScene, quadCamera);
+        } else {
+          renderer.render(bhScene, quadCamera);
+        }
+        if (!state._readySent) {
+          state._readySent = true;
+          notifySceneReady();
+        }
+      }
+
+      function handleShipResize() {
+        const w = window.innerWidth;
+        const h = Math.max(1, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer.setSize(w, h);
+        worldCamera.aspect = w / h;
+        worldCamera.fov = h < 460 ? 44 : 38;
+        worldCamera.updateProjectionMatrix();
+        shipSkyUniforms.uResolution.value.set(w, h);
+        if (typeof meteorUniforms !== 'undefined') meteorUniforms.uResolution.value.set(w, h);
+        if (typeof bhUniforms !== 'undefined') bhUniforms.uResolution.value.set(w, h);
+      }
+
+      window.addEventListener('resize', handleShipResize);
+
+      let shipStarted = false;
+      createLandscapeGate({
+        onStart: () => {
+          state.landscapeBlocked = false;
+          handleShipResize();
+          if (!shipStarted) {
+            shipStarted = true;
+            resetSpaceshipSequence();
+            syncUIValues();
+            updateCameraBasis();
+            prevFrameTime = performance.now();
+            requestAnimationFrame(animate);
+          }
+        },
+        onPause: () => {
+          state.landscapeBlocked = true;
+        },
+        onResume: () => {
+          state.landscapeBlocked = false;
+          handleShipResize();
+          prevFrameTime = performance.now();
+        },
+        onResize: handleShipResize
+      });
+    })();
+  </script>
+</body>
+</html>

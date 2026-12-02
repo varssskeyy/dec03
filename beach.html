@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Penrose Ceremonial Beach Walkway — 20-Frame 3D Experience</title>
     <!-- Tailwind CSS for clean, responsive glassmorphic UI -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -181,27 +181,34 @@
         }
         .speech-bubble .sb-inner {
             position: relative;
-            padding: 8px 13px;
+            padding: 9px 15px;
             border-radius: 16px;
             font-size: 13px;
-            line-height: 1.34;
+            line-height: 1.38;
             font-weight: 500;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+            background: rgba(10, 14, 24, 0.78);
+            color: #fdfcf7;
+            border: 1px solid rgba(255, 215, 130, 0.35);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 0 18px rgba(255, 200, 110, 0.16);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
             transform: scale(1);
-            transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
             word-wrap: break-word;
         }
         .speech-bubble.hidden-bubble .sb-inner {
-            transform: scale(0.85);
+            transform: scale(0.88);
         }
         .speech-bubble.varen .sb-inner {
-            background: #e9ebee;
-            color: #111827;
+            background: rgba(10, 14, 26, 0.80);
+            color: #fdfcf7;
+            border-color: rgba(255, 215, 130, 0.38);
             border-bottom-left-radius: 5px;
         }
         .speech-bubble.girl .sb-inner {
-            background: #22c55e;
-            color: #ffffff;
+            background: rgba(16, 22, 34, 0.80);
+            color: #fefce8;
+            border-color: rgba(255, 215, 130, 0.42);
             border-bottom-right-radius: 5px;
         }
         .sb-tail {
@@ -298,22 +305,25 @@
             transition: width 0.04s linear;
         }
         @media (max-height: 480px) {
-            #beach-dev-pill {
-                top: 6px;
-                right: 8px;
-                transform: scale(0.88);
-                transform-origin: top right;
+            .sb-inner {
+                font-size: 11.5px;
+                padding: 7px 12px;
+                max-width: 230px;
             }
             #candle-blow-dock {
-                bottom: 10px;
-                padding: 7px 12px;
+                bottom: max(12px, env(safe-area-inset-bottom));
+                padding: 8px 12px;
                 gap: 5px;
             }
-            .sb-inner {
-                font-size: 12px;
-                padding: 6px 11px;
-                max-width: 240px;
-            }
+        }
+        /* Hide debug/dev bars ONLY while keeping conversation bubbles & interactive Blow Candles UI visible */
+        #beach-dev-pill,
+        #fly-cta-dock,
+        #controls-panel,
+        #btn-toggle-controls {
+            display: none !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
         }
     </style>
 
@@ -331,29 +341,12 @@
     <!-- WebGL Viewport -->
     <div id="canvas-container" aria-label="Interactive 3D Penrose Beach Sculpture"></div>
 
-    <!-- Loading Overlay -->
-    <div id="loading-overlay" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-900/90 text-white backdrop-blur-md">
-        <div class="w-12 h-12 rounded-2xl border-2 border-amber-200/30 border-t-amber-300 animate-spin mb-4"></div>
-        <p class="text-sm font-medium tracking-widest uppercase text-amber-100/90">Sculpting Coastal Scene</p>
-        <p class="text-xs text-slate-300/80 mt-1">Generating procedural stone, sand &amp; ocean shaders...</p>
-    </div>
+    <!-- Loading Overlay (Clean dark fade without text) -->
+    <div id="loading-overlay" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/95"></div>
 
     <!-- Smooth Entry & Portal Exit Overlays -->
     <div id="beach-entry-overlay"></div>
     <div id="skyfly-exit-overlay"></div>
-
-    <!-- Compact Dev / Replay Pill -->
-    <div id="beach-dev-pill" class="fixed top-3 right-3 z-40 flex flex-wrap items-center gap-1 rounded-full bg-slate-950/75 border border-white/15 backdrop-blur-md px-2 py-1 text-[11px] font-medium text-white shadow-lg">
-        <button id="btn-beach-replay" type="button" class="px-2.5 py-1 rounded-full hover:bg-white/15 transition text-amber-200">Replay</button>
-        <span class="text-white/25">|</span>
-        <button id="btn-skip-rise" type="button" class="px-2.5 py-1 rounded-full hover:bg-white/15 transition text-emerald-300">Skip to Rise</button>
-        <span class="text-white/25">|</span>
-        <button id="btn-skip-lights" type="button" class="px-2.5 py-1 rounded-full hover:bg-white/15 transition text-amber-300">Skip to Lights On</button>
-        <span class="text-white/25">|</span>
-        <button id="btn-skip-cake" type="button" class="px-2.5 py-1 rounded-full hover:bg-white/15 transition text-pink-300">Skip to Cake</button>
-        <span class="text-white/25">|</span>
-        <button id="btn-skip-skyfly" type="button" class="px-2.5 py-1 rounded-full hover:bg-white/15 transition text-sky-300">SkyFly</button>
-    </div>
 
     <!-- Floating 3D-Tracked Overhead Speech Bubbles -->
     <div id="speech-layer" aria-live="polite">
@@ -362,7 +355,7 @@
                 <div id="bubble-varen-text"></div>
                 <div id="bubble-varen-dots" class="sb-dots hidden"><span></span><span></span><span></span></div>
                 <svg class="sb-tail" viewBox="0 0 15 11" fill="none" aria-hidden="true">
-                    <path d="M2 0 C2 5.5 0 9 0 11 C4.5 9.5 9.5 6 13.5 0 Z" fill="#e9ebee"/>
+                    <path d="M2 0 C2 5.5 0 9 0 11 C4.5 9.5 9.5 6 13.5 0 Z" fill="rgba(10, 14, 26, 0.80)"/>
                 </svg>
             </div>
         </div>
@@ -371,7 +364,7 @@
                 <div id="bubble-girl-text"></div>
                 <div id="bubble-girl-dots" class="sb-dots hidden"><span></span><span></span><span></span></div>
                 <svg class="sb-tail" viewBox="0 0 15 11" fill="none" aria-hidden="true">
-                    <path d="M13 0 C13 5.5 15 9 15 11 C10.5 9.5 5.5 6 1.5 0 Z" fill="#22c55e"/>
+                    <path d="M13 0 C13 5.5 15 9 15 11 C10.5 9.5 5.5 6 1.5 0 Z" fill="rgba(16, 22, 34, 0.80)"/>
                 </svg>
             </div>
         </div>
@@ -380,12 +373,12 @@
     <!-- Interactive Candle Blow-Out Pill (z-index: 60) -->
     <div id="candle-blow-dock" role="region" aria-label="Birthday Candle Blow Controls">
         <div class="flex flex-wrap items-center justify-center gap-2">
-            <button id="btn-mic-toggle" type="button" class="px-4 py-2 rounded-full font-semibold text-[12.5px] text-slate-950 bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-300 shadow-[0_0_18px_rgba(251,191,36,0.55)] hover:brightness-105 active:scale-[0.97] transition cursor-pointer">
-                🎤 Blow into Mic
-            </button>
-            <button id="btn-blow-candles" type="button" class="px-4 py-2 rounded-full font-semibold text-[12.5px] text-amber-50 bg-slate-900/90 border border-amber-300/60 hover:border-amber-200 active:scale-[0.97] transition cursor-pointer">
+            <button id="btn-blow-candles" type="button" class="px-4 py-2 rounded-full font-semibold text-[12.5px] text-slate-950 bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-300 shadow-[0_0_22px_rgba(251,191,36,0.6)] hover:brightness-105 active:scale-[0.97] transition cursor-pointer">
                 <span id="blow-progress-fill"></span>
-                <span class="relative z-10">🕯️ Tap &amp; Hold to Blow</span>
+                <span class="relative z-10">✨ Make a Wish &amp; Blow Candles</span>
+            </button>
+            <button id="btn-mic-toggle" type="button" class="px-3.5 py-2 rounded-full font-semibold text-[12px] text-amber-100 bg-slate-900/90 border border-amber-300/50 hover:border-amber-200 active:scale-[0.97] transition cursor-pointer">
+                🎤 Blow into Mic
             </button>
         </div>
         <div id="mic-meter-wrap">
@@ -601,6 +594,7 @@
         import { createVaren } from './varen.js';
         import { createGirlRig, updateGirlAnimation } from './js/girl.js';
         import { createLandscapeGate } from './js/landscape-gate.js';
+        import { getMusicTime, getBeatPulse, navigateNextScene, notifySceneReady } from './js/beat-sync.js';
 
         // =========================================================================
         // 1. GLOBAL STATE & CONFIGURATION + 2.5D MOBILE LITE TIER
@@ -3142,6 +3136,13 @@
                     candleBlowDockEl.classList.remove('visible');
                     setBubbleVisual('varen', 'hidden', '');
                     setBubbleVisual('girl', 'hidden', '');
+
+                    // Warm golden celebration sparkle burst around cake flames
+                    if (typeof cakePedestal !== 'undefined' && cakePedestal.rig) {
+                        const wp = new THREE.Vector3();
+                        cakePedestal.rig.getWorldPosition(wp);
+                        triggerSlamBurst(wp.x, wp.y + 0.55, wp.z);
+                    }
                 }
 
                 btnMicToggle.addEventListener('click', async () => {
@@ -3203,6 +3204,20 @@
                 btnBlowCandles.addEventListener('pointercancel', releaseBlowHold);
                 btnBlowCandles.addEventListener('pointerleave', releaseBlowHold);
 
+                // Tap directly on the cake / WebGL canvas fallback when ready to blow candles
+                let canvasTapDownPos = null;
+                renderer.domElement.addEventListener('pointerdown', (e) => {
+                    canvasTapDownPos = { x: e.clientX, y: e.clientY };
+                });
+                renderer.domElement.addEventListener('pointerup', (e) => {
+                    if (!canvasTapDownPos || story.blowPhase !== 'ready') return;
+                    const moveDist = Math.hypot(e.clientX - canvasTapDownPos.x, e.clientY - canvasTapDownPos.y);
+                    canvasTapDownPos = null;
+                    if (moveDist < 12) {
+                        story.autoBlowing = true;
+                    }
+                });
+
                 const bubbleEls = {
                     varen: {
                         wrap: document.getElementById('bubble-varen'),
@@ -3221,12 +3236,6 @@
                         h: 40
                     }
                 };
-
-                const btnBeachReplay = document.getElementById('btn-beach-replay');
-                const btnSkipRise = document.getElementById('btn-skip-rise');
-                const btnSkipLights = document.getElementById('btn-skip-lights');
-                const btnSkipCake = document.getElementById('btn-skip-cake');
-                const btnSkipSkyfly = document.getElementById('btn-skip-skyfly');
 
                 function easeInCubic(x) {
                     return x * x * x;
@@ -3348,8 +3357,9 @@
                         let sy = (-_projVec.y * 0.5 + 0.5) * vh;
                         if (_projVec.z > 1.0) sy = vh - 96;
 
-                        const px = THREE.MathUtils.clamp(sx - b.w * 0.5, 12, Math.max(12, vw - 12 - b.w));
-                        const py = THREE.MathUtils.clamp(sy - b.h - 14, 64, Math.max(64, vh - 90 - b.h));
+                        const px = THREE.MathUtils.clamp(sx - b.w * 0.5, 14, Math.max(14, vw - 14 - b.w));
+                        const maxBubbleBottom = (story.blowPhase === 'ready' && vh < 520) ? vh - 115 : vh - 90;
+                        const py = THREE.MathUtils.clamp(sy - b.h - 14, 18, Math.max(24, maxBubbleBottom - b.h));
                         b.wrap.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0)`;
                     }
                 }
@@ -3362,9 +3372,9 @@
                     setTimeout(() => {
                         const params = new URLSearchParams(window.location.search);
                         if (!params.has('noredirect')) {
-                            window.location.href = 'skyfly.html?from=beach&finalMoon=moon%2F2026-12-03.jpg';
+                            navigateNextScene('skyfly.html?from=beach&finalMoon=moon%2F2026-12-03.jpg');
                         }
-                    }, 880);
+                    }, 750);
                 }
 
                 function zeroAllBeachLights() {
@@ -3541,15 +3551,16 @@
                             if (girl.root.parent !== beachBike.bikeGroup) beachBike.bikeGroup.add(girl.root);
                             if (varen.group.parent !== beachBike.bikeGroup) beachBike.bikeGroup.add(varen.group);
 
-                            varen.group.position.set(-0.14, 0.27, 0.07);
-                            varen.group.scale.setScalar(0.66 / BEACH_BIKE_SCALE);
+                            // Seated cleanly back on front rider saddle (VAREN) & raised pillion saddle (Gurl — zero wheel clipping)
+                            varen.group.position.set(0.02, 0.43, 0.06);
+                            varen.group.scale.setScalar(0.64 / BEACH_BIKE_SCALE);
                             varen.group.rotation.set(0, -Math.PI * 0.46, 0);
                             varen.setAction('ride');
                             varen.setEmotion('happy');
 
-                            girl.root.position.set(0.18, 0.29, 0.06);
-                            girl.root.scale.setScalar((GIRL_BASE_SCALE * 1.06) / BEACH_BIKE_SCALE);
-                            girl.root.rotation.set(0, -Math.PI * 0.44, 0);
+                            girl.root.position.set(0.34, 0.49, 0.07);
+                            girl.root.scale.setScalar((GIRL_BASE_SCALE * 1.04) / BEACH_BIKE_SCALE);
+                            girl.root.rotation.set(0, -Math.PI * 0.45, 0);
                             story.girlAction = 'ride';
                         } else if (t < 3.65) {
                             if (girl.root.parent !== corridorGroup) corridorGroup.add(girl.root);
@@ -3744,8 +3755,8 @@
                         girl.root.position.set(0.0, localGroundY(0, girlWaitZ), girlWaitZ);
                         girl.root.rotation.y = Math.PI;
 
-                        // Part A (16.5s - 20.0s): Blackout Moonlight + Glide down from Drone to Center Corridor
-                        if (t < 20.0) {
+                        // Part A (16.5s - 18.5s -> 1:48.0 - 1:50.0): Blackout Moonlight + Glide down from Drone to Center Corridor
+                        if (t < 18.5) {
                             zeroAllBeachLights();
                             story.carryingBouquet = true;
                             story.presentingBouquet = false;
@@ -3759,7 +3770,7 @@
                             varen.setEmotion('happy');
                             story.girlAction = 'idle';
 
-                            const downU = easeInOutCubic(THREE.MathUtils.clamp((t - 16.5) / 3.4, 0, 1));
+                            const downU = easeInOutCubic(THREE.MathUtils.clamp((t - 16.5) / 2.0, 0, 1));
                             const girlG = localGroundY(0, girlWaitZ);
                             setDesiredCam(
                                 THREE.MathUtils.lerp(14.5, 0.0, downU),
@@ -3770,9 +3781,11 @@
                                 0.0
                             );
                         }
-                        // Part B & Post-Bouquet Phases A/B/C/D (20.0s+)
+                        // Part B & Post-Bouquet Phases (18.5s+ = Lights Turn On RIGHT at 1:50.0!)
                         else {
-                            const glowClock = t - 20.0;
+                            const bgmBeachT = getMusicTime(91.5 + t);
+                            const beatPulse = getBeatPulse(bgmBeachT);
+                            const glowClock = t - 18.5;
                             const gStagger = 0.14;
                             const gFade = 0.85;
                             for (let i = 0; i < FRAME_COUNT; i++) {
@@ -3781,32 +3794,32 @@
                                 const gEased = easeOutCubic(gRaw);
                                 state.frameGlow[i] = gEased;
                                 const flare = Math.sin(gRaw * Math.PI) * 0.45;
-                                const breathe = gRaw >= 1.0 ? Math.sin(t * 1.6 - revIdx * 0.35) * 0.14 : 0.0;
-                                frameMaterials[i].emissiveIntensity = gEased * (1.55 + breathe) + flare;
+                                const breathe = gRaw >= 1.0 ? (beatPulse * 0.28 + Math.sin(t * 1.6 - revIdx * 0.35) * 0.10) : 0.0;
+                                frameMaterials[i].emissiveIntensity = gEased * (1.52 + breathe) + flare;
                             }
 
                             const globalIgnite = easeOutCubic(THREE.MathUtils.clamp(glowClock / 2.0, 0, 1));
                             for (let l = 0; l < WALKWAY_LIGHT_COUNT; l++) {
                                 const mappedIdx = Math.min(FRAME_COUNT - 1, Math.round((l / (WALKWAY_LIGHT_COUNT - 1)) * (FRAME_COUNT - 1)));
-                                walkwayLights[l].intensity = 1.45 * globalIgnite + state.frameGlow[mappedIdx] * 5.8;
+                                walkwayLights[l].intensity = (1.35 + beatPulse * 0.48) * globalIgnite + state.frameGlow[mappedIdx] * 5.6;
                             }
-                            lanternGlowMat.emissiveIntensity = 4.2 * globalIgnite;
-                            garlandBulbMat.emissiveIntensity = (0.8 + 2.2 * globalIgnite + Math.sin(t * 3.0) * 0.3);
-                            lanternHaloMat.opacity = 0.88 * globalIgnite;
-                            ffMat.opacity = 0.82 * globalIgnite;
+                            lanternGlowMat.emissiveIntensity = (3.9 + beatPulse * 0.95) * globalIgnite;
+                            garlandBulbMat.emissiveIntensity = (0.8 + (2.0 + beatPulse * 0.85) * globalIgnite);
+                            lanternHaloMat.opacity = (0.82 + beatPulse * 0.12) * globalIgnite;
+                            ffMat.opacity = (0.76 + beatPulse * 0.14) * globalIgnite;
 
                             const meetG = localGroundY(0, meetMidZ);
                             const girlG = localGroundY(0, girlWaitZ);
 
-                            // 20.0s - 31.2s: Straight-On Run -> Side Profile Bouquet Exchange
-                            if (t < 31.2) {
+                            // 18.5s - 29.8s (1:50.0 - 2:01.3): Straight-On Run -> Side Profile Bouquet Exchange
+                            if (t < 29.8) {
                                 story.calmCenterPose = false;
                                 cakePedestal.rig.visible = false;
 
                                 meetFillLight.position.set(2.2, meetG + 2.0, meetMidZ + 1.0);
                                 meetFillLight.intensity = 2.05 * globalIgnite;
 
-                                const runU = easeInOutCubic(THREE.MathUtils.clamp((t - 20.6) / 6.2, 0, 1));
+                                const runU = easeInOutCubic(THREE.MathUtils.clamp((t - 19.2) / 6.0, 0, 1));
                                 const curVZ = THREE.MathUtils.lerp(endZ + 0.5, stopZ, runU);
                                 const vG = localGroundY(0, curVZ);
                                 varen.group.position.set(0.0, vG - 0.02, curVZ);
@@ -3827,7 +3840,7 @@
                                     story.girlAction = 'greet';
                                 }
 
-                                if (t < 26.8) {
+                                if (t < 25.4) {
                                     setDesiredCam(
                                         0.0,
                                         girlG + 2.25,
@@ -3837,8 +3850,8 @@
                                         curVZ
                                     );
                                 } else {
-                                    const swingU = easeInOutCubic(THREE.MathUtils.clamp((t - 26.8) / 2.2, 0, 1));
-                                    const drift = Math.max(0, t - 29.0) * 0.08;
+                                    const swingU = easeInOutCubic(THREE.MathUtils.clamp((t - 25.4) / 2.2, 0, 1));
+                                    const drift = Math.max(0, t - 27.6) * 0.08;
                                     const sx = THREE.MathUtils.lerp(0.0, 3.45, swingU) - Math.sin(drift) * 0.35;
                                     const sy = THREE.MathUtils.lerp(girlG + 2.25, meetG + 1.55, swingU);
                                     const sz = THREE.MathUtils.lerp(girlWaitZ + 2.75, meetMidZ + 0.35, swingU);
@@ -3852,19 +3865,18 @@
                                     );
                                 }
                             }
-                            // Post-Bouquet Warm Golden Beach Birthday Finale (31.2s+):
-                            // Face-to-Face Across Cake -> Interactive Blow-Out -> Transparent Void & 365-Moon Observatory
+                            // Post-Bouquet Warm Golden Beach Birthday Finale (29.8s+ -> Cake builds through 2:18 & lifts into 2:20!)
                             else {
                                 story.carryingBouquet = false;
                                 story.presentingBouquet = false;
                                 story.calmCenterPose = true;
 
-                                const phaseAU = easeInOutCubic(THREE.MathUtils.clamp((t - 31.2) / 1.4, 0, 1));
+                                const phaseAU = easeInOutCubic(THREE.MathUtils.clamp((t - 29.8) / 1.8, 0, 1));
                                 const centerPairZ = girlWaitZ - 0.55;
                                 const pedZ = centerPairZ + 0.08;
                                 const pedGroundY = localGroundY(0.0, pedZ);
 
-                                // Handle Candle Blow-Out State Machine as soon as cake finishes rising (t >= 35.8)
+                                // Interactive Candle Blow-Out: pauses at lit cake & shows "Make a Wish & Blow Candles" + mic/tap fallback
                                 if (t >= 35.8 && story.blowPhase === 'idle') {
                                     story.blowPhase = 'ready';
                                     candleBlowDockEl.classList.add('visible');
@@ -3874,17 +3886,19 @@
                                     const micLevel = sampleMicBlowLevel();
                                     const activeButtonLevel = (story.holdingBlow || story.autoBlowing) ? 0.85 : 0.0;
                                     story.liveBlowLevel = Math.max(micLevel, activeButtonLevel);
-                                    if (micMeterFillEl && micAnalyser) {
+                                    if (micMeterWrapEl && micMeterWrapEl.classList.contains('active') && micMeterFillEl) {
                                         micMeterFillEl.style.width = `${Math.min(100, Math.round(micLevel * 100))}%`;
                                     }
 
                                     if (story.holdingBlow || story.autoBlowing || micLevel > 0.24) {
-                                        const rate = story.autoBlowing ? 1.55 : (story.holdingBlow ? 1.35 : (1.15 + micLevel * 0.9));
+                                        const rate = story.autoBlowing ? 1.45 : (story.holdingBlow ? 1.35 : (1.15 + micLevel * 0.9));
                                         story.blowProgress = Math.min(1.0, story.blowProgress + dt * rate);
                                     } else {
                                         story.blowProgress = Math.max(0.0, story.blowProgress - dt * 0.35);
                                     }
-                                    blowProgressFillEl.style.width = `${Math.round(story.blowProgress * 100)}%`;
+                                    if (blowProgressFillEl) {
+                                        blowProgressFillEl.style.width = `${(story.blowProgress * 100).toFixed(1)}%`;
+                                    }
 
                                     if (story.blowProgress >= 1.0) {
                                         extinguishCandles();
@@ -3986,11 +4000,11 @@
                                         centerPairZ
                                     );
 
-                                    // Smooth dark #040406 fade & automatic SkyFly handoff
-                                    if (bc >= 1.35 && !story.redirectStarted) {
+                                    // Let smoke wisps & warm golden celebration breathe (~2.5s) then crossfade to SkyFly
+                                    if (bc >= 1.75 && !story.redirectStarted) {
                                         exitOverlayEl.classList.add('active');
                                     }
-                                    if (bc >= 2.25 && !story.redirectStarted) {
+                                    if (bc >= 2.55 && !story.redirectStarted) {
                                         triggerSkyFlyTransition();
                                     }
                                 }
@@ -4042,23 +4056,18 @@
                     if (seqProgressBar) seqProgressBar.style.width = `${pct}%`;
                 }
 
-                // Wire User Orbit Pause & Dev Pill / CTA Buttons
+                // Wire User Orbit Pause & CTA Buttons (button-free full-screen experience)
                 controls.addEventListener('start', () => {
                     story.camFollow = false;
                 });
-                btnFlyMoon.addEventListener('click', triggerSkyFlyTransition);
-                btnBeachReplay.addEventListener('click', () => startBeachStory(0.0));
-                btnSkipRise.addEventListener('click', () => startBeachStory(6.85));
-                btnSkipLights.addEventListener('click', () => startBeachStory(19.95));
-                btnSkipCake.addEventListener('click', () => startBeachStory(36.1));
-                btnSkipSkyfly.addEventListener('click', triggerSkyFlyTransition);
+                btnFlyMoon?.addEventListener('click', triggerSkyFlyTransition);
 
-                seqReplayBtn.addEventListener('click', () => startBeachStory(0.0));
-                seqPauseBtn.addEventListener('click', () => {
+                seqReplayBtn?.addEventListener('click', () => startBeachStory(0.0));
+                seqPauseBtn?.addEventListener('click', () => {
                     story.playing = !story.playing;
-                    seqPauseBtn.textContent = story.playing ? 'Pause' : 'Resume';
+                    if (seqPauseBtn) seqPauseBtn.textContent = story.playing ? 'Pause' : 'Resume';
                 });
-                seqSkipBtn.addEventListener('click', () => startBeachStory(19.95));
+                seqSkipBtn?.addEventListener('click', () => startBeachStory(18.45));
 
                 const toggleBtn = document.getElementById('toggle-panel-btn');
                 const panelBody = document.getElementById('panel-body');
@@ -4228,7 +4237,17 @@
                         const elapsed = clock.getElapsedTime();
 
                         if (story.playing) {
-                            story.time += dt;
+                            const waitingAtCake = story.blowPhase === 'ready' || story.blowPhase === 'extinguished';
+                            if (!waitingAtCake) {
+                                story.time += dt;
+                                const bgmBeachClock = getMusicTime(91.5 + story.time);
+                                if (bgmBeachClock >= 90.5 && bgmBeachClock < 132.0) {
+                                    const targetBeachT = Math.max(0, bgmBeachClock - 91.5);
+                                    if (Math.abs(targetBeachT - story.time) > 0.35) {
+                                        story.time += (targetBeachT - story.time) * Math.min(1, dt * 2.5);
+                                    }
+                                }
+                            }
                             updateBeachStory(dt, false);
                         }
 
@@ -4366,6 +4385,10 @@
                     updateGirlAnimation(girl, story.girlAction, elapsed, dt);
 
                         renderer.render(scene, camera);
+                        if (!story._readySent) {
+                            story._readySent = true;
+                            notifySceneReady();
+                        }
 
                         // Project world head positions into clamped viewport speech bubbles after render updates matrices
                         updateOverheadBubbles();

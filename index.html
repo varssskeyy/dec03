@@ -3,402 +3,441 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Blazing Capsule Landing — VAREN &amp; Street View</title>
-
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-
-  <!-- Inter Font -->
+  <title>For Ambrin ✨</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-
-  <!-- Three.js 0.160.0 ES Module Import Map -->
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
-      }
-    }
-  </script>
-
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
+    @property --gold-angle {
+      syntax: '<angle>';
+      inherits: false;
+      initial-value: 0deg;
+    }
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
     html, body {
       margin: 0;
       padding: 0;
-      width: 100vw;
+      width: 100dvw;
       height: 100dvh;
       overflow: hidden;
-      background-color: #050507;
+      background: #03040a;
+      color: #f8fafc;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      user-select: none;
-      -webkit-user-select: none;
-      touch-action: none;
     }
-
-    #stage-viewport {
+    #stage {
       position: fixed;
       inset: 0;
-      width: 100vw;
+      width: 100dvw;
       height: 100dvh;
-      overflow: hidden;
-      transform-origin: center center;
-      will-change: transform;
-    }
-
-    .map-layer {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1);
-      will-change: opacity, transform;
-    }
-
-    #space-layer {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 11;
-      background: radial-gradient(circle at 65% 65%, #070d1f 0%, #02040a 52%, #000000 100%);
-      transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1);
-      pointer-events: none;
-      will-change: opacity;
-    }
-
-    .iframe-overscan {
-      position: absolute;
-      top: -96px;
-      left: -24px;
-      width: calc(100% + 48px);
-      height: calc(100% + 156px);
       border: 0;
       display: block;
+      background: #03040a;
+      z-index: 10;
     }
-
-    /* Permanent Street View interaction lock & residual UI suppression */
-    #streetview-layer,
-    #sv-preview-frame,
-    #sv-api-container {
-      pointer-events: none !important;
-    }
-
-    #map-interaction-blocker {
-      position: absolute;
+    #scene-fade {
+      position: fixed;
       inset: 0;
-      z-index: 14;
+      background: #03040a;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 40;
+    }
+    #scene-fade.visible {
+      opacity: 1;
       pointer-events: auto;
-      touch-action: none;
-      background: transparent;
-      user-select: none;
-      -webkit-user-select: none;
     }
-
-    /* Hide any residual Google JS API links/attribution for pure cinematic framing */
-    .gm-style-cc,
-    .gmnoprint,
-    .gm-svpc,
-    a[href^="https://maps.google.com/maps"] {
-      display: none !important;
-      opacity: 0 !important;
-      pointer-events: none !important;
+    #start-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(ellipse 68% 58% at 50% 44%, rgba(251, 191, 36, 0.12) 0%, rgba(56, 89, 152, 0.14) 38%, rgba(3, 5, 14, 0.98) 76%),
+        #03040a;
+      transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1);
     }
-
-    #webgl-canvas {
+    #start-gate.dismissed {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #star-bg {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
-      display: block;
-      z-index: 15;
-      pointer-events: auto;
+      pointer-events: none;
+      opacity: 0.92;
     }
-
-    #sky-glow-overlay {
+    .nebula-aura {
+      position: absolute;
+      width: min(460px, 78vw);
+      height: min(260px, 60vh);
+      border-radius: 999px;
+      background: radial-gradient(circle, rgba(255, 210, 115, 0.18) 0%, rgba(168, 130, 255, 0.08) 45%, transparent 72%);
+      filter: blur(26px);
+      animation: auraBreath 4.2s ease-in-out infinite;
+      pointer-events: none;
+    }
+    #btn-enter-show {
+      position: relative;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      gap: clamp(14px, 2.2vw, 20px);
+      padding: clamp(14px, 2.4vh, 18px) clamp(22px, 3.8vw, 34px);
+      border-radius: 999px;
+      border: 0;
+      background: rgba(11, 15, 28, 0.72);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      color: #fdfcf9;
+      cursor: pointer;
+      outline: none;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow:
+        0 18px 46px rgba(0, 0, 0, 0.62),
+        0 0 38px rgba(255, 198, 92, 0.22),
+        inset 0 1px 0 rgba(255, 244, 214, 0.18);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.26s ease;
+    }
+    /* Rotating / Shimmering Champagne-Gold Gradient Border */
+    #btn-enter-show::before {
+      content: '';
       position: absolute;
       inset: 0;
-      z-index: 12;
+      border-radius: 999px;
+      padding: 1.5px;
+      background: conic-gradient(
+        from var(--gold-angle),
+        rgba(255, 214, 128, 0.20) 0deg,
+        rgba(255, 246, 210, 0.95) 65deg,
+        rgba(218, 165, 78, 0.35) 140deg,
+        rgba(255, 236, 178, 0.88) 235deg,
+        rgba(255, 214, 128, 0.20) 360deg
+      );
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+      animation: goldSpin 6s linear infinite;
       pointer-events: none;
-      opacity: 0;
-      background: radial-gradient(circle at 65% 22%, rgba(255, 130, 40, 0.45), rgba(255, 70, 15, 0.14) 45%, transparent 75%);
-      mix-blend-mode: screen;
-      will-change: opacity;
     }
-
-    #impact-flash-overlay {
+    /* Soft Breathing Outer Halo */
+    #btn-enter-show::after {
+      content: '';
       position: absolute;
-      inset: 0;
-      z-index: 20;
+      inset: -10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 224, 152, 0.22);
+      box-shadow: 0 0 32px rgba(255, 196, 88, 0.20);
+      animation: haloPulse 3.1s ease-in-out infinite;
       pointer-events: none;
-      opacity: 0;
-      background: radial-gradient(circle at 42% 72%, rgba(255, 255, 245, 1) 0%, rgba(255, 200, 110, 0.92) 32%, rgba(255, 100, 20, 0.55) 68%, rgba(255, 60, 0, 0) 100%);
-      will-change: opacity;
     }
-
-    #entry-flash-overlay {
-      position: absolute;
-      inset: 0;
-      z-index: 19;
-      pointer-events: none;
-      opacity: 0;
-      background: radial-gradient(circle at 58% 60%, rgba(255, 252, 240, 0.98) 0%, rgba(255, 170, 80, 0.82) 36%, rgba(120, 190, 255, 0.35) 72%, rgba(0, 0, 0, 0) 100%);
-      will-change: opacity;
+    #btn-enter-show:hover,
+    #btn-enter-show:focus-visible {
+      transform: translateY(-2px) scale(1.03);
+      box-shadow:
+        0 22px 52px rgba(0, 0, 0, 0.68),
+        0 0 52px rgba(255, 206, 108, 0.38),
+        inset 0 1px 0 rgba(255, 248, 226, 0.28);
     }
-
-    #transition-fade-overlay {
-      position: absolute;
-      inset: 0;
-      z-index: 18;
-      pointer-events: none;
-      opacity: 0;
-      background: #03040a;
-      will-change: opacity;
+    #btn-enter-show:active {
+      transform: scale(0.96);
     }
-
-    #beach-redirect-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 45;
-      pointer-events: none;
-      opacity: 0;
-      background: #05070e;
-      will-change: opacity;
+    .play-emblem {
+      width: clamp(44px, 7.2vh, 54px);
+      height: clamp(44px, 7.2vh, 54px);
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 35% 30%, #fff4cf 0%, #f7ca68 48%, #c98a32 100%);
+      box-shadow: 0 0 22px rgba(255, 204, 102, 0.55), inset 0 1px 2px rgba(255, 255, 255, 0.7);
+      flex-shrink: 0;
     }
-
-    .ui-fade {
-      transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1),
-                  transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    .gate-copy {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      gap: 2px;
+      padding-right: 4px;
     }
-
-    /* Compact touch-friendly control pill */
-    #ui-pill {
-      bottom: max(12px, env(safe-area-inset-bottom));
-      right: max(12px, env(safe-area-inset-right));
-      max-width: calc(100vw - 24px);
+    .gate-caption {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: clamp(20px, 3.2vw, 27px);
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      line-height: 1.1;
+      color: #fdf8eb;
+      text-shadow: 0 2px 16px rgba(255, 210, 120, 0.28);
+      white-space: nowrap;
     }
-    #ui-pill button {
-      min-height: 40px;
-      min-width: 40px;
+    .gate-subtitle {
+      font-family: 'Inter', system-ui, sans-serif;
+      font-size: clamp(10.5px, 1.4vw, 12px);
+      font-weight: 400;
+      letter-spacing: 0.06em;
+      color: rgba(253, 240, 210, 0.66);
+      white-space: nowrap;
     }
-    @media (max-height: 480px) {
-      #ui-pill {
-        bottom: 6px;
-        right: 8px;
-        padding: 3px 6px;
-        transform: scale(0.92);
-        transform-origin: bottom right;
-      }
-      #ui-pill button {
-        min-height: 32px;
-        min-width: 32px;
-        padding-top: 4px;
-        padding-bottom: 4px;
-      }
+    @keyframes goldSpin {
+      to { --gold-angle: 360deg; }
+    }
+    @keyframes haloPulse {
+      0%, 100% { transform: scale(0.98); opacity: 0.35; }
+      50% { transform: scale(1.03); opacity: 0.85; }
+    }
+    @keyframes auraBreath {
+      0%, 100% { transform: scale(0.94); opacity: 0.7; }
+      50% { transform: scale(1.08); opacity: 1.0; }
     }
   </style>
 </head>
-<body class="bg-black text-white antialiased">
+<body>
+  <audio id="bgm" src="audio/for.mp3" preload="auto"></audio>
 
-  <div id="stage-viewport">
-    <!-- Stage 0: Deep Space Backdrop -->
-    <div id="space-layer" class="opacity-100"></div>
+  <iframe
+    id="stage"
+    title="Cinematic Birthday Journey"
+    allow="autoplay; fullscreen"
+    allowfullscreen
+  ></iframe>
 
-    <!-- Stage 2: Label-Free Satellite Tile Map -->
-    <div id="satellite-layer" class="map-layer z-10 opacity-0 pointer-events-none">
-      <div
-        id="sat-preview-frame"
-        aria-label="Label-Free Satellite Target View"
-        class="absolute inset-0 w-full h-full overflow-hidden bg-neutral-950"
-      ></div>
-      <div id="sat-api-container" class="hidden w-full h-full"></div>
-    </div>
+  <div id="scene-fade"></div>
 
-    <!-- Stage 3: Label-Free Tilted Oblique Aerial View (heading 58.13, tilt 60) -->
-    <div id="aerial-layer" class="map-layer z-10 opacity-0 pointer-events-none overflow-hidden bg-neutral-950">
-      <div
-        id="aerial-preview-frame"
-        aria-label="Label-Free Tilted Aerial Highway View"
-        class="absolute inset-0 w-full h-full"
-        style="perspective: 900px; transform: perspective(900px) rotateX(54deg) rotateZ(-58deg) scale(1.95); transform-origin: 50% 50%; will-change: transform;"
-      ></div>
-      <div class="pointer-events-none absolute inset-x-0 top-0 h-1/4" style="background: linear-gradient(to bottom, rgba(14, 20, 32, 0.72), rgba(14, 20, 32, 0));"></div>
-      <div id="aerial-api-container" class="hidden w-full h-full"></div>
-    </div>
-
-    <!-- Stage 4-9: Quiet Clean Street Backdrop (or Static Fallback) -->
-    <div id="streetview-layer" class="map-layer z-10 opacity-0 pointer-events-none">
-      <img
-        id="street-clean-img"
-        alt="Clean Street Scene Outside House"
-        class="hidden w-full h-full object-cover select-none pointer-events-none"
-        style="position: absolute; inset: 0; z-index: 2; opacity: 0; transition: opacity 0.25s ease;"
-        draggable="false"
-      />
-      <div
-        id="parked-bike-cover-patch"
-        aria-hidden="true"
-        style="position: absolute; left: 30.5%; top: 53.5%; width: 16.5%; height: 15.5%; z-index: 3; opacity: 0; pointer-events: none; transition: opacity 0.18s ease; border-radius: 42% 46% 34% 38%; background: radial-gradient(ellipse at 50% 48%, rgba(74, 82, 58, 0.97) 26%, rgba(62, 67, 54, 0.92) 56%, rgba(56, 58, 52, 0.0) 88%); filter: blur(3px);"
-      ></div>
-      <iframe
-        id="sv-preview-frame"
-        title="Street View Left-Hand Landing Area"
-        class="iframe-overscan"
-        src="https://maps.google.com/maps?layer=c&cbll=11.60324711,78.14672684&cbp=11,279,0,0,0&output=svembed"
-        allowfullscreen
-        loading="eager"
-        referrerpolicy="no-referrer-when-downgrade"
-      ></iframe>
-      <div id="sv-api-container" class="hidden w-full h-full"></div>
-    </div>
-
-    <div id="sky-glow-overlay"></div>
-    <div id="map-interaction-blocker" aria-hidden="true"></div>
-
-    <!-- Unified Transparent 3D Three.js r160 Scene Canvas -->
-    <canvas id="webgl-canvas" aria-label="3D Living Room, Capsule Landing, VAREN Hatching & Doorway Meetup"></canvas>
-
-    <div id="transition-fade-overlay"></div>
-    <div id="entry-flash-overlay"></div>
-    <div id="impact-flash-overlay"></div>
-    <div id="beach-redirect-overlay"></div>
-  </div>
-
-  <!-- Optional Google Maps JS API Key Modal -->
-  <div
-    id="api-modal"
-    class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
-  >
-    <div class="w-full max-w-md rounded-2xl border border-white/15 bg-neutral-900/95 p-6 shadow-2xl">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold tracking-tight text-white">Google Maps JS API (Optional)</h2>
-        <button
-          id="btn-close-modal"
-          type="button"
-          class="rounded-full p-2 text-neutral-400 hover:bg-white/10 hover:text-white transition"
-          aria-label="Close"
-        >
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-      <p class="mt-2 text-xs leading-relaxed text-neutral-400">
-        Preview Mode works with zero setup. Paste a Google Maps JavaScript API key below to switch to native label-free <code class="text-neutral-200">Map</code> &amp; <code class="text-neutral-200">StreetViewPanorama</code>. Stored locally in your browser.
-      </p>
-
-      <form id="api-key-form" class="mt-4 space-y-3">
-        <input
-          id="api-key-input"
-          type="password"
-          autocomplete="off"
-          placeholder="AIzaSy..."
-          class="w-full rounded-xl bg-neutral-950 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-orange-400/70 transition"
-        />
-        <div class="flex items-center justify-between gap-2 pt-1">
-          <button
-            id="btn-use-preview"
-            type="button"
-            class="rounded-xl px-3.5 py-2 text-xs font-medium text-neutral-300 hover:text-white hover:bg-white/10 transition"
-          >
-            Use Free Preview
-          </button>
-          <button
-            type="submit"
-            class="rounded-xl bg-white text-neutral-950 px-4 py-2 text-xs font-semibold hover:bg-neutral-200 active:scale-95 transition"
-          >
-            Save &amp; Enable API
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Minimalist Bottom-Right Translucent Control Pill -->
-  <div
-    id="ui-pill"
-    class="ui-fade fixed z-30 flex items-center gap-0.5 sm:gap-1 overflow-x-auto rounded-full border border-white/15 bg-neutral-950/65 p-1 shadow-2xl backdrop-blur-md"
-  >
-    <button
-      id="btn-replay"
-      type="button"
-      title="Replay Sequence"
-      class="flex items-center gap-1 rounded-full bg-orange-500/20 border border-orange-400/30 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-medium text-orange-200 hover:bg-orange-500/35 hover:text-white active:scale-95 transition shrink-0"
-    >
-      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-        <path d="M3 3v5h5" />
-      </svg>
-      <span>Replay</span>
-    </button>
-
-    <div class="h-4 w-px bg-white/15 mx-0.5 shrink-0"></div>
-
-    <div class="flex items-center gap-0.5 shrink-0" role="group" aria-label="Sequence Stage">
-      <button id="btn-stage-full" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition bg-white text-neutral-950">Full</button>
-      <button id="btn-stage-tv" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">TV</button>
-      <button id="btn-stage-space" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">Space</button>
-      <button id="btn-stage-sat" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">Satellite</button>
-      <button id="btn-stage-aerial" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">Aerial</button>
-      <button id="btn-stage-sv" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">Street</button>
-      <button id="btn-stage-hatch" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">Hatch</button>
-      <button id="btn-stage-meet" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">Meet</button>
-      <button id="btn-stage-ride" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">Ride</button>
-    </div>
-
-    <div class="h-4 w-px bg-white/15 mx-0.5 shrink-0"></div>
-
-    <button
-      id="btn-settings"
-      type="button"
-      title="Google Maps JS API Settings"
-      aria-label="API Settings"
-      class="flex items-center justify-center rounded-full p-2 text-neutral-300 hover:bg-white/10 hover:text-white active:scale-95 transition shrink-0"
-    >
-      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="3" />
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-      </svg>
-    </button>
-
-    <button
-      id="btn-hide-ui"
-      type="button"
-      title="Hide Controls"
-      aria-label="Hide Controls"
-      class="flex items-center justify-center rounded-full p-2 text-neutral-400 hover:bg-white/10 hover:text-white active:scale-95 transition shrink-0"
-    >
-      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
-        <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
-        <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
-        <line x1="2" x2="22" y1="2" y2="22" />
-      </svg>
+  <div id="start-gate">
+    <canvas id="star-bg" aria-hidden="true"></canvas>
+    <div class="nebula-aura" aria-hidden="true"></div>
+    <button id="btn-enter-show" type="button" aria-label="Enter Fullscreen &amp; Begin">
+      <span class="play-emblem">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="margin-left:2px;">
+          <path d="M7.5 5.2v13.6L19 12 7.5 5.2z" fill="#1a1207"/>
+        </svg>
+      </span>
+      <span class="gate-copy">
+        <span class="gate-caption">Enter Fullscreen &amp; Begin</span>
+        <span class="gate-subtitle">Best experienced with sound on</span>
+      </span>
     </button>
   </div>
 
-  <!-- Restore UI Button -->
-  <button
-    id="btn-show-ui"
-    type="button"
-    title="Show Controls"
-    aria-label="Show Controls"
-    class="ui-fade pointer-events-none opacity-0 fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-30 flex items-center justify-center min-h-[40px] min-w-[40px] rounded-full border border-white/15 bg-black/50 p-2.5 text-neutral-400 backdrop-blur-md hover:border-white/30 hover:text-white"
-  >
-    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  </button>
+  <script>
+    (() => {
+      const bgm = document.getElementById('bgm');
+      const stage = document.getElementById('stage');
+      const sceneFade = document.getElementById('scene-fade');
+      const startGate = document.getElementById('start-gate');
+      const btnEnterShow = document.getElementById('btn-enter-show');
+      const starCanvas = document.getElementById('star-bg');
 
-  <div
-    id="status-toast"
-    role="status"
-    class="pointer-events-none fixed bottom-20 right-4 sm:right-6 z-40 rounded-full border border-white/15 bg-neutral-900/90 px-3.5 py-1.5 text-xs text-neutral-200 backdrop-blur-md shadow-xl opacity-0 transition-opacity duration-200"
-  ></div>
+      let started = false;
+      let isTransitioning = false;
+      let fadeSafetyTimer = null;
 
-  <script type="module" src="./js/main.js"></script>
+      // Drifting Golden Stardust + Crisp Midnight Starlight Backdrop
+      if (starCanvas) {
+        const ctx = starCanvas.getContext('2d');
+        const stars = [];
+        const dust = [];
+        const resizeStars = () => {
+          starCanvas.width = window.innerWidth;
+          starCanvas.height = window.innerHeight;
+        };
+        resizeStars();
+        window.addEventListener('resize', resizeStars);
+        for (let i = 0; i < 115; i++) {
+          stars.push({
+            x: Math.random(),
+            y: Math.random(),
+            r: 0.5 + Math.random() * 1.35,
+            p: Math.random() * Math.PI * 2,
+            s: 0.9 + Math.random() * 1.8,
+            gold: i % 4 === 0
+          });
+        }
+        for (let i = 0; i < 38; i++) {
+          dust.push({
+            x: Math.random(),
+            y: Math.random(),
+            r: 1.4 + Math.random() * 2.2,
+            vy: 0.008 + Math.random() * 0.014,
+            vx: (Math.random() - 0.5) * 0.006,
+            p: Math.random() * Math.PI * 2
+          });
+        }
+        let lastTs = performance.now();
+        const drawStars = (now) => {
+          if (started && !document.getElementById('start-gate')) return;
+          const dt = Math.min(0.05, Math.max(0, (now - lastTs) * 0.001));
+          lastTs = now;
+          const w = starCanvas.width;
+          const h = starCanvas.height;
+          ctx.clearRect(0, 0, w, h);
+          const t = now * 0.001;
+
+          for (let i = 0; i < stars.length; i++) {
+            const st = stars[i];
+            const a = 0.22 + 0.7 * (0.5 + 0.5 * Math.sin(t * st.s + st.p));
+            ctx.fillStyle = st.gold ? `rgba(255, 224, 150, ${a.toFixed(3)})` : `rgba(235, 244, 255, ${(a * 0.85).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          for (let i = 0; i < dust.length; i++) {
+            const d = dust[i];
+            d.y -= d.vy * dt;
+            d.x += (d.vx + Math.sin(t * 0.9 + d.p) * 0.004) * dt;
+            if (d.y < -0.04) d.y = 1.04;
+            if (d.x < -0.04) d.x = 1.04;
+            if (d.x > 1.04) d.x = -0.04;
+            const px = d.x * w;
+            const py = d.y * h;
+            const glow = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(t * 1.4 + d.p));
+            const g = ctx.createRadialGradient(px, py, 0, px, py, d.r * 3.2);
+            g.addColorStop(0, `rgba(255, 234, 175, ${glow.toFixed(3)})`);
+            g.addColorStop(1, 'rgba(255, 198, 92, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(px, py, d.r * 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          requestAnimationFrame(drawStars);
+        };
+        requestAnimationFrame(drawStars);
+      }
+
+      function safeRequestFullscreen() {
+        try {
+          const el = document.documentElement;
+          const fn = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+          if (typeof fn === 'function') {
+            const p = fn.call(el);
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          }
+        } catch {
+          // Safari / iOS fallback silently continues
+        }
+        try {
+          if (screen.orientation && typeof screen.orientation.lock === 'function') {
+            const lp = screen.orientation.lock('landscape');
+            if (lp && typeof lp.catch === 'function') lp.catch(() => {});
+          }
+        } catch {
+          // Unsupported browser ignores lock
+        }
+      }
+
+      function broadcastBgmTime() {
+        try {
+          if (stage && stage.contentWindow) {
+            stage.contentWindow.postMessage({
+              type: 'BGM_TIME',
+              time: bgm ? bgm.currentTime : 0,
+              paused: bgm ? bgm.paused : true
+            }, '*');
+          }
+        } catch {
+          // Ignore transient unload
+        }
+      }
+
+      function revealStage() {
+        clearTimeout(fadeSafetyTimer);
+        fadeSafetyTimer = null;
+        isTransitioning = false;
+        setTimeout(() => {
+          sceneFade.classList.remove('visible');
+          broadcastBgmTime();
+        }, 120);
+      }
+
+      function normalizeSceneUrl(url) {
+        if (!url || typeof url !== 'string') return url;
+        return url
+          .replace(/efil%20tower\.html/gi, 'efill.html')
+          .replace(/efil tower\.html/gi, 'efill.html')
+          .replace(/index\.html/gi, 'meteor.html');
+      }
+
+      function transitionToScene(rawUrl) {
+        const targetUrl = normalizeSceneUrl(rawUrl);
+        if (!targetUrl || isTransitioning) return;
+        isTransitioning = true;
+        sceneFade.classList.add('visible');
+
+        setTimeout(() => {
+          stage.src = targetUrl;
+          clearTimeout(fadeSafetyTimer);
+          fadeSafetyTimer = setTimeout(revealStage, 1200);
+        }, 420);
+      }
+
+      stage.addEventListener('load', () => {
+        broadcastBgmTime();
+        if (isTransitioning) {
+          fadeSafetyTimer = setTimeout(revealStage, 180);
+        }
+      });
+
+      window.addEventListener('message', (event) => {
+        const data = event && event.data;
+        if (!data || !data.type) return;
+        if (data.type === 'NEXT_SCENE' && data.url) {
+          transitionToScene(data.url);
+        } else if (data.type === 'SCENE_READY') {
+          revealStage();
+        } else if (data.type === 'EXIT_FULLSCREEN') {
+          try {
+            if (document.fullscreenElement || document.webkitFullscreenElement) {
+              const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+              if (typeof exitFn === 'function') {
+                Promise.resolve(exitFn.call(document)).catch(() => {});
+              }
+            }
+          } catch {
+            // Ignore exit fullscreen restriction if already exited
+          }
+        }
+      });
+
+      btnEnterShow.addEventListener('click', () => {
+        if (started) return;
+        started = true;
+
+        safeRequestFullscreen();
+
+        if (bgm) {
+          try {
+            bgm.currentTime = 0;
+            const playPromise = bgm.play();
+            if (playPromise && typeof playPromise.catch === 'function') {
+              playPromise.catch(() => {});
+            }
+          } catch {
+            // Audio fallback
+          }
+        }
+
+        stage.src = 'ship.html';
+
+        startGate.classList.add('dismissed');
+        setTimeout(() => {
+          if (startGate.parentNode) startGate.parentNode.removeChild(startGate);
+        }, 700);
+
+        setInterval(broadcastBgmTime, 200);
+      });
+    })();
+  </script>
 </body>
 </html>

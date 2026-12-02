@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Blazing Capsule Landing — VAREN &amp; Street View</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Three.js 0.160.0 ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #050507;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    #stage-viewport {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      transform-origin: center center;
+      will-change: transform;
+    }
+
+    .map-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: opacity, transform;
+    }
+
+    #space-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 11;
+      background: radial-gradient(circle at 65% 65%, #070d1f 0%, #02040a 52%, #000000 100%);
+      transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+      will-change: opacity;
+    }
+
+    .iframe-overscan {
+      position: absolute;
+      top: -96px;
+      left: -24px;
+      width: calc(100% + 48px);
+      height: calc(100% + 156px);
+      border: 0;
+      display: block;
+    }
+
+    /* Permanent Street View interaction lock & residual UI suppression */
+    #streetview-layer,
+    #sv-preview-frame,
+    #sv-api-container {
+      pointer-events: none !important;
+    }
+
+    #map-interaction-blocker {
+      position: absolute;
+      inset: 0;
+      z-index: 14;
+      pointer-events: auto;
+      touch-action: none;
+      background: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Hide any residual Google JS API links/attribution for pure cinematic framing */
+    .gm-style-cc,
+    .gmnoprint,
+    .gm-svpc,
+    a[href^="https://maps.google.com/maps"] {
+      display: none !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
+    #webgl-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 15;
+      pointer-events: auto;
+    }
+
+    #sky-glow-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 12;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at 65% 22%, rgba(255, 130, 40, 0.45), rgba(255, 70, 15, 0.14) 45%, transparent 75%);
+      mix-blend-mode: screen;
+      will-change: opacity;
+    }
+
+    #impact-flash-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at 42% 72%, rgba(255, 255, 245, 1) 0%, rgba(255, 200, 110, 0.92) 32%, rgba(255, 100, 20, 0.55) 68%, rgba(255, 60, 0, 0) 100%);
+      will-change: opacity;
+    }
+
+    #entry-flash-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 19;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at 58% 60%, rgba(255, 252, 240, 0.98) 0%, rgba(255, 170, 80, 0.82) 36%, rgba(120, 190, 255, 0.35) 72%, rgba(0, 0, 0, 0) 100%);
+      will-change: opacity;
+    }
+
+    #transition-fade-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 18;
+      pointer-events: none;
+      opacity: 0;
+      background: #03040a;
+      will-change: opacity;
+    }
+
+    #beach-redirect-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 45;
+      pointer-events: none;
+      opacity: 0;
+      background: #05070e;
+      will-change: opacity;
+    }
+
+    .ui-fade {
+      transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Compact touch-friendly control pill */
+    #ui-pill {
+      bottom: max(12px, env(safe-area-inset-bottom));
+      right: max(12px, env(safe-area-inset-right));
+      max-width: calc(100vw - 24px);
+    }
+    #ui-pill, #btn-show-ui, #toast, #api-modal {
+      display: none !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
+    /* Ultra-Premium Frosted-Glass Street Pickup Dialogue Pill */
+    #pickup-dialogue-pill {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px) scale(0.96);
+      z-index: 45;
+      pointer-events: none;
+      max-width: min(520px, calc(100vw - 32px));
+      padding: 9px 18px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(10, 14, 24, 0.74);
+      border: 1px solid rgba(255, 215, 130, 0.35);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52), 0 0 18px rgba(255, 200, 110, 0.16);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      opacity: 0;
+      transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1), transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #pickup-dialogue-pill.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+    #pickup-dialogue-speaker {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(255, 215, 130, 0.16);
+      color: #fde68a;
+      border: 1px solid rgba(255, 215, 130, 0.32);
+      shrink: 0;
+      white-space: nowrap;
+    }
+    #pickup-dialogue-text {
+      font-size: clamp(12px, 1.8vw, 14px);
+      font-weight: 500;
+      line-height: 1.35;
+      color: #fdfcf7;
+      letter-spacing: -0.005em;
+    }
+    @media (max-height: 460px) {
+      #pickup-dialogue-pill {
+        top: max(8px, env(safe-area-inset-top));
+        padding: 7px 14px;
+      }
+    }
+  </style>
+</head>
+<body class="bg-black text-white antialiased">
+
+  <div id="stage-viewport">
+    <!-- Stage 0: Deep Space Backdrop -->
+    <div id="space-layer" class="opacity-100"></div>
+
+    <!-- Stage 2: Label-Free Satellite Tile Map -->
+    <div id="satellite-layer" class="map-layer z-10 opacity-0 pointer-events-none">
+      <div
+        id="sat-preview-frame"
+        aria-label="Label-Free Satellite Target View"
+        class="absolute inset-0 w-full h-full overflow-hidden bg-neutral-950"
+      ></div>
+      <div id="sat-api-container" class="hidden w-full h-full"></div>
+    </div>
+
+    <!-- Stage 3: Label-Free Tilted Oblique Aerial View (heading 58.13, tilt 60) -->
+    <div id="aerial-layer" class="map-layer z-10 opacity-0 pointer-events-none overflow-hidden bg-neutral-950">
+      <div
+        id="aerial-preview-frame"
+        aria-label="Label-Free Tilted Aerial Highway View"
+        class="absolute inset-0 w-full h-full"
+        style="perspective: 900px; transform: perspective(900px) rotateX(54deg) rotateZ(-58deg) scale(1.95); transform-origin: 50% 50%; will-change: transform;"
+      ></div>
+      <div class="pointer-events-none absolute inset-x-0 top-0 h-1/4" style="background: linear-gradient(to bottom, rgba(14, 20, 32, 0.72), rgba(14, 20, 32, 0));"></div>
+      <div id="aerial-api-container" class="hidden w-full h-full"></div>
+    </div>
+
+    <!-- Stage 4-9: Quiet Clean Street Backdrop (or Static Fallback) -->
+    <div id="streetview-layer" class="map-layer z-10 opacity-0 pointer-events-none">
+      <img
+        id="street-clean-img"
+        alt="Clean Street Scene Outside House"
+        class="hidden w-full h-full object-cover select-none pointer-events-none"
+        style="position: absolute; inset: 0; z-index: 2; opacity: 0; transition: opacity 0.25s ease;"
+        draggable="false"
+      />
+      <div
+        id="parked-bike-cover-patch"
+        aria-hidden="true"
+        style="position: absolute; left: 30.5%; top: 53.5%; width: 16.5%; height: 15.5%; z-index: 3; opacity: 0; pointer-events: none; transition: opacity 0.18s ease; border-radius: 42% 46% 34% 38%; background: radial-gradient(ellipse at 50% 48%, rgba(74, 82, 58, 0.97) 26%, rgba(62, 67, 54, 0.92) 56%, rgba(56, 58, 52, 0.0) 88%); filter: blur(3px);"
+      ></div>
+      <iframe
+        id="sv-preview-frame"
+        title="Street View Left-Hand Landing Area"
+        class="iframe-overscan"
+        src="https://maps.google.com/maps?layer=c&cbll=11.60324711,78.14672684&cbp=11,279,0,0,0&output=svembed"
+        allowfullscreen
+        loading="eager"
+        referrerpolicy="no-referrer-when-downgrade"
+      ></iframe>
+      <div id="sv-api-container" class="hidden w-full h-full"></div>
+    </div>
+
+    <div id="sky-glow-overlay"></div>
+    <div id="map-interaction-blocker" aria-hidden="true"></div>
+
+    <!-- Unified Transparent 3D Three.js r160 Scene Canvas -->
+    <canvas id="webgl-canvas" aria-label="3D Living Room, Capsule Landing, VAREN Hatching & Doorway Meetup"></canvas>
+
+    <div id="transition-fade-overlay"></div>
+    <div id="entry-flash-overlay"></div>
+    <div id="impact-flash-overlay"></div>
+    <div id="beach-redirect-overlay"></div>
+  </div>
+
+  <!-- Optional Google Maps JS API Key Modal -->
+  <div
+    id="api-modal"
+    class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+  >
+    <div class="w-full max-w-md rounded-2xl border border-white/15 bg-neutral-900/95 p-6 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold tracking-tight text-white">Google Maps JS API (Optional)</h2>
+        <button
+          id="btn-close-modal"
+          type="button"
+          class="rounded-full p-2 text-neutral-400 hover:bg-white/10 hover:text-white transition"
+          aria-label="Close"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <p class="mt-2 text-xs leading-relaxed text-neutral-400">
+        Preview Mode works with zero setup. Paste a Google Maps JavaScript API key below to switch to native label-free <code class="text-neutral-200">Map</code> &amp; <code class="text-neutral-200">StreetViewPanorama</code>. Stored locally in your browser.
+      </p>
+
+      <form id="api-key-form" class="mt-4 space-y-3">
+        <input
+          id="api-key-input"
+          type="password"
+          autocomplete="off"
+          placeholder="AIzaSy..."
+          class="w-full rounded-xl bg-neutral-950 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-orange-400/70 transition"
+        />
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button
+            id="btn-use-preview"
+            type="button"
+            class="rounded-xl px-3.5 py-2 text-xs font-medium text-neutral-300 hover:text-white hover:bg-white/10 transition"
+          >
+            Use Free Preview
+          </button>
+          <button
+            type="submit"
+            class="rounded-xl bg-white text-neutral-950 px-4 py-2 text-xs font-semibold hover:bg-neutral-200 active:scale-95 transition"
+          >
+            Save &amp; Enable API
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Minimalist Bottom-Right Translucent Control Pill -->
+  <div
+    id="ui-pill"
+    class="ui-fade fixed z-30 flex items-center gap-0.5 sm:gap-1 overflow-x-auto rounded-full border border-white/15 bg-neutral-950/65 p-1 shadow-2xl backdrop-blur-md"
+  >
+    <button
+      id="btn-replay"
+      type="button"
+      title="Replay Sequence"
+      class="flex items-center gap-1 rounded-full bg-orange-500/20 border border-orange-400/30 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-medium text-orange-200 hover:bg-orange-500/35 hover:text-white active:scale-95 transition shrink-0"
+    >
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+        <path d="M3 3v5h5" />
+      </svg>
+      <span>Replay</span>
+    </button>
+
+    <div class="h-4 w-px bg-white/15 mx-0.5 shrink-0"></div>
+
+    <div class="flex items-center gap-0.5 shrink-0" role="group" aria-label="Sequence Stage">
+      <button id="btn-stage-full" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition bg-white text-neutral-950">Full</button>
+      <button id="btn-stage-tv" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">TV</button>
+      <button id="btn-stage-space" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">Space</button>
+      <button id="btn-stage-sat" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">Satellite</button>
+      <button id="btn-stage-aerial" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">Aerial</button>
+      <button id="btn-stage-sv" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">Street</button>
+      <button id="btn-stage-hatch" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">Hatch</button>
+      <button id="btn-stage-meet" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">Meet</button>
+      <button id="btn-stage-ride" type="button" class="rounded-full px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition text-neutral-300 hover:text-white hover:bg-white/10">Ride</button>
+    </div>
+
+    <div class="h-4 w-px bg-white/15 mx-0.5 shrink-0"></div>
+
+    <button
+      id="btn-settings"
+      type="button"
+      title="Google Maps JS API Settings"
+      aria-label="API Settings"
+      class="flex items-center justify-center rounded-full p-2 text-neutral-300 hover:bg-white/10 hover:text-white active:scale-95 transition shrink-0"
+    >
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      </svg>
+    </button>
+
+    <button
+      id="btn-hide-ui"
+      type="button"
+      title="Hide Controls"
+      aria-label="Hide Controls"
+      class="flex items-center justify-center rounded-full p-2 text-neutral-400 hover:bg-white/10 hover:text-white active:scale-95 transition shrink-0"
+    >
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+        <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+        <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+        <line x1="2" x2="22" y1="2" y2="22" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- Restore UI Button -->
+  <button
+    id="btn-show-ui"
+    type="button"
+    title="Show Controls"
+    aria-label="Show Controls"
+    class="ui-fade pointer-events-none opacity-0 fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-30 flex items-center justify-center min-h-[40px] min-w-[40px] rounded-full border border-white/15 bg-black/50 p-2.5 text-neutral-400 backdrop-blur-md hover:border-white/30 hover:text-white"
+  >
+    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  </button>
+
+  <div
+    id="pickup-dialogue-pill"
+    role="status"
+    aria-live="polite"
+  >
+    <span id="pickup-dialogue-speaker">VAREN</span>
+    <span id="pickup-dialogue-text"></span>
+  </div>
+
+  <div
+    id="status-toast"
+    role="status"
+    class="pointer-events-none fixed bottom-20 right-4 sm:right-6 z-40 rounded-full border border-white/15 bg-neutral-900/90 px-3.5 py-1.5 text-xs text-neutral-200 backdrop-blur-md shadow-xl opacity-0 transition-opacity duration-200"
+  ></div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -5,6 +5,7 @@ import { createGirlRig, updateGirlAnimation } from './girl.js';
 import { createSpaceAndImpact } from './spaceAndImpact.js';
 import { createLivingRoomScene, updateLivingRoom } from './livingRoom.js';
 import { createLandscapeGate } from './landscape-gate.js';
+import { getMusicTime, navigateNextScene, notifySceneReady } from './beat-sync.js';
 
 let landscapeBlocked = false;
 
@@ -20,17 +21,17 @@ const SV_HEADING = 279; // Facing left/west toward open roadside patch & tiled h
 const SV_PITCH = 5;
 const STORAGE_KEY = 'meteor_seq_gmaps_api_key';
 
-const STAGE0_END = 5.2;  // Stage 0: Living Room TV Broadcast Intro (0.0s - 5.2s)
-const STAGE1_END = 9.6;  // Stage 1: Deep Space -> Earth Atmospheric Entry (5.2s - 9.6s)
-const STAGE2_END = 12.6; // Stage 2: Label-Free Satellite Target Approach (9.6s - 12.6s)
-const STAGE3_END = 15.4; // Stage 3: Tilted Oblique Aerial View Dive (12.6s - 15.4s, 2.8s)
-const STAGE4_IMPACT_OFFSET = 2.4; // Impact strikes crater at 17.8s inside Street View
-const STAGE4_END = 19.0; // Stage 4: Street View Steep Descent & Crater Impact (15.4s - 19.0s)
-const STAGE5_END = 21.8; // Stage 5: Living Room Shaky Earthquake Impact (19.0s - 21.8s)
-const STAGE6_END = 27.0; // Stage 6: Capsule Hatches & Enlarged VAREN Hops Out (21.8s - 27.0s)
-const STAGE7_END = 28.6; // Stage 7: Capsule Digital Glitch & Stealth Cloak (27.0s - 28.6s)
-const STAGE8_END = 37.4; // Stage 8: Meet & Greet + 1.8s happy idle before Platina 100 Ride
-const STAGE9_END = 42.5; // Stage 9: Walk & Mount (1.2s) -> Engine Start (1.0s) -> Accelerate Left Off-Screen (2.8s) -> Redirect
+const STAGE0_END = 5.4;  // 0:18.0 - 0:23.4: Living Room TV Broadcast Intro
+const STAGE1_END = 9.8;  // 0:23.4 - 0:27.8: Deep Space -> Earth Atmospheric Entry
+const STAGE2_END = 13.0; // 0:27.8 - 0:31.0: Label-Free Satellite Target Approach
+const STAGE3_END = 16.0; // 0:31.0 - 0:34.0: Tilted Oblique Aerial View Dive
+const STAGE4_IMPACT_OFFSET = 2.5; // Impact strikes crater right on the beat at 0:36.5!
+const STAGE4_END = 19.6; // 0:34.0 - 0:37.6: Street View Steep Descent & Crater Impact
+const STAGE5_END = 22.0; // 0:37.6 - 0:40.0: Living Room Shaky Earthquake Impact
+const STAGE6_END = 26.8; // 0:40.0 - 0:44.8: Capsule Hatches & Enlarged VAREN Hops Out
+const STAGE7_END = 28.0; // 0:44.8 - 0:46.0: Capsule Stealth Cloak -> Meets Girl right on 0:46 snare build
+const STAGE8_END = 36.8; // 0:46.0 - 0:54.8: Meet & Greet during Rising Synth & Snare Build
+const STAGE9_END = 42.0; // 0:54.8 - 1:00.0: Board Platina 100 -> Accelerate Left -> efill.html at 1:00.0!
 
 const isLowEndMobile = window.innerWidth < 768 || (navigator.hardwareConcurrency || 4) <= 4;
 
@@ -78,6 +79,24 @@ const apiKeyForm = document.getElementById('api-key-form');
 const apiKeyInput = document.getElementById('api-key-input');
 const btnUsePreview = document.getElementById('btn-use-preview');
 const statusToast = document.getElementById('status-toast');
+const pickupDialoguePill = document.getElementById('pickup-dialogue-pill');
+const pickupDialogueSpeaker = document.getElementById('pickup-dialogue-speaker');
+const pickupDialogueText = document.getElementById('pickup-dialogue-text');
+
+let lastDialogueKey = '';
+function updatePickupDialogue(speaker, text) {
+  if (!pickupDialoguePill || !pickupDialogueText || !pickupDialogueSpeaker) return;
+  const key = speaker ? `${speaker}:${text}` : '';
+  if (key === lastDialogueKey) return;
+  lastDialogueKey = key;
+  if (!key) {
+    pickupDialoguePill.classList.remove('visible');
+    return;
+  }
+  pickupDialogueSpeaker.textContent = speaker;
+  pickupDialogueText.textContent = text;
+  pickupDialoguePill.classList.add('visible');
+}
 
 // =========================================================================
 // RUNTIME STATE & PRE-ALLOCATED VECTORS (ZERO PER-FRAME ALLOCATIONS)
@@ -1031,6 +1050,7 @@ function restartSequence(mode = stageMode) {
 // =========================================================================
 // MAIN 60FPS ANIMATION LOOP (STAGES 0 -> 8)
 // =========================================================================
+let readyNotified = false;
 function animate() {
   requestAnimationFrame(animate);
 
@@ -1043,6 +1063,17 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   simTime += dt;
   seqTime += dt;
+
+  // Gently pace full autoplay against audio/for.mp3 (0:18.0 .. 1:00.0) so impact hits 0:36.5 and exit hits 1:00.0
+  if (stageMode === 'full') {
+    const bgmT = getMusicTime(18.0 + seqTime);
+    if (bgmT >= 18.0 && bgmT < 62.0) {
+      const targetSeq = Math.max(0, bgmT - 18.0);
+      if (Math.abs(targetSeq - seqTime) > 0.35) {
+        seqTime += (targetSeq - seqTime) * Math.min(1, dt * 3.0);
+      }
+    }
+  }
 
   // Loop single-stage previews cleanly if locked on TV, Space, Satellite, or Aerial
   if (stageMode === 'tv' && seqTime >= STAGE0_END - 0.9) {
@@ -1062,6 +1093,10 @@ function animate() {
   if (seqTime >= STAGE0_END && seqTime < STAGE3_END + STAGE4_IMPACT_OFFSET) {
     capsule.group.rotation.x += dt * 0.45;
     capsule.group.rotation.y += dt * 0.65;
+  }
+
+  if (seqTime < STAGE7_END) {
+    updatePickupDialogue(null, '');
   }
 
   // -----------------------------------------------------------------------
@@ -1583,6 +1618,17 @@ function animate() {
       varen.setOpacity(1.0);
       varen.state.wingUnfurl = 1.0;
 
+      // Pickup Dialogue lines in Street View (Stage 8)
+      if (mTime < 2.6) {
+        updatePickupDialogue(null, '');
+      } else if (mTime < 4.7) {
+        updatePickupDialogue('VAREN', "Hey Ambrin! I'm finally here — right on time ✨");
+      } else if (mTime < 6.8) {
+        updatePickupDialogue('Ambrin', 'Wait… did you really just drop out of the stars?!');
+      } else {
+        updatePickupDialogue('VAREN', 'Hop on — tonight we chase the moonlight together!');
+      }
+
       // Substage 8.1 (28.6s .. 31.2s): VAREN walks to varenWaitPos beside doorway & stays
       if (mTime < varArrivalDur) {
         girl.root.visible = false;
@@ -1744,13 +1790,19 @@ function animate() {
         const walkU = quinticSmoothstep(0.0, 1.05, fTime);
         const hopU = fTime > 0.92 ? Math.sin(((fTime - 0.92) / 0.28) * Math.PI * 0.5) : 0.0;
 
-        const targetVarenX = parkedBikePos.x - 0.08 * bikeScale;
-        const targetVarenY = parkedBikePos.y + 0.25 * bikeScale * hopU;
+        const targetVarenX = parkedBikePos.x + 0.02 * bikeScale;
+        const targetVarenY = parkedBikePos.y + 0.43 * bikeScale * hopU;
         const targetVarenZ = parkedBikePos.z + 0.06 * bikeScale;
 
-        const targetGirlX = parkedBikePos.x + 0.20 * bikeScale;
-        const targetGirlY = parkedBikePos.y + 0.27 * bikeScale * hopU;
-        const targetGirlZ = parkedBikePos.z + 0.05 * bikeScale;
+        const targetGirlX = parkedBikePos.x + 0.34 * bikeScale;
+        const targetGirlY = parkedBikePos.y + 0.49 * bikeScale * hopU;
+        const targetGirlZ = parkedBikePos.z + 0.07 * bikeScale;
+
+        if (fTime >= 0.4 && fTime < 3.8) {
+          updatePickupDialogue('Ambrin', "Alright, I'm ready — let's go!");
+        } else {
+          updatePickupDialogue(null, '');
+        }
 
         varen.root.position.set(
           THREE.MathUtils.lerp(varenWaitPos.x, targetVarenX, walkU),
@@ -1789,19 +1841,25 @@ function animate() {
           if (varen.root.parent !== bg) bg.add(varen.root);
           if (girl.root.parent !== bg) bg.add(girl.root);
 
-          // Seated cleanly on the bigger Platina 100 bike (zero drift)
-          varen.root.position.set(-0.10, 0.25, 0.06);
-          varen.root.scale.setScalar((doorwayVarenScale * 1.06) / Math.max(0.01, bikeScale));
+          // Seated cleanly back on front rider saddle (VAREN) & raised rear pillion saddle (Gurl — zero wheel clipping)
+          varen.root.position.set(0.02, 0.43, 0.06);
+          varen.root.scale.setScalar((doorwayVarenScale * 1.02) / Math.max(0.01, bikeScale));
           varen.root.rotation.set(0, -Math.PI * 0.46, 0);
 
-          girl.root.position.set(0.19, 0.27, 0.05);
-          girl.root.scale.setScalar((doorwayGirlScale * 1.06) / Math.max(0.01, bikeScale));
-          girl.root.rotation.set(0, -Math.PI * 0.44, 0);
+          girl.root.position.set(0.34, 0.49, 0.07);
+          girl.root.scale.setScalar((doorwayGirlScale * 1.02) / Math.max(0.01, bikeScale));
+          girl.root.rotation.set(0, -Math.PI * 0.45, 0);
 
           varen.state.action = 'ride';
           varen.state.emotion = 'happy';
-          varen.state.wingUnfurl = 0.22;
+          varen.state.wingUnfurl = 0.0;
           girlAction = 'ride';
+
+          if (fTime < 3.8) {
+            updatePickupDialogue('Ambrin', "Hold tight? You're the one flying this bike!");
+          } else {
+            updatePickupDialogue(null, '');
+          }
 
           // Engine start illumination & subtle rhythmic engine jitter (fTime >= 1.35)
           const engineOn = fTime >= 1.35;
@@ -1828,20 +1886,18 @@ function animate() {
         }
       }
 
-      // Soft black fade (0.9s) and navigate to ride.html?autoplay=1 as bike exits
+      // Soft black fade (0.9s) and navigate cleanly to efill.html?autoplay=1 right at 1:00.0
       if (fTime >= 4.2) {
         webglCanvas.style.pointerEvents = 'none';
         const fadeOut = Math.min(1.0, (fTime - 4.2) / 0.9);
         if (beachRedirectOverlay) {
           beachRedirectOverlay.style.opacity = fadeOut.toFixed(3);
         }
-        if (fTime >= 5.1 && !beachRedirectTriggered) {
+        if ((fTime >= 5.1 || getMusicTime(18.0 + seqTime) >= 60.0) && !beachRedirectTriggered) {
           beachRedirectTriggered = true;
           const searchParams = typeof window !== 'undefined' && window.location ? new URLSearchParams(window.location.search) : null;
           if (!searchParams || !searchParams.has('noredirect')) {
-            if (typeof window !== 'undefined' && window.location) {
-              window.location.href = 'ride.html?autoplay=1';
-            }
+            navigateNextScene('efill.html?autoplay=1');
           }
         }
       }
@@ -1875,6 +1931,10 @@ function animate() {
 
   if (renderer && scene && camera) {
     renderer.render(scene, camera);
+    if (!readyNotified) {
+      readyNotified = true;
+      notifySceneReady();
+    }
   }
 }
 

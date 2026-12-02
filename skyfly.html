@@ -244,37 +244,53 @@
       opacity: 0;
     }
 
-    /* Overhead VAREN Farewell Speech Bubble (#E9ECF2 pill, #111827 text) */
+    /* Force-Visible High-Contrast Frosted-Glass Dialogue Bubbles (z-index: 9999) */
     #speech-layer {
       position: fixed;
       inset: 0;
-      z-index: 35;
+      z-index: 9999;
       pointer-events: none;
       overflow: hidden;
+      display: block !important;
+      opacity: 1 !important;
     }
     .speech-bubble {
       position: fixed;
       top: 0;
       left: 0;
+      z-index: 9999;
       will-change: transform, opacity;
-      transition: opacity 0.38s ease;
+      transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .speech-bubble.hidden-bubble {
       opacity: 0;
+      visibility: hidden;
     }
     .sb-inner {
       position: relative;
-      display: inline-block;
-      max-width: min(290px, 78vw);
+      display: inline-flex;
+      flex-direction: column;
+      gap: 2px;
+      max-width: min(310px, calc(100vw - 28px));
       padding: 8px 14px;
-      border-radius: 18px;
-      background: #E9ECF2;
-      color: #111827;
-      font-size: 13px;
+      border-radius: 16px;
+      background: rgba(10, 14, 24, 0.80);
+      color: #fdfcf7;
+      border: 1px solid rgba(255, 215, 130, 0.38);
+      font-size: clamp(11.5px, 1.8vw, 13.5px);
       font-weight: 500;
-      line-height: 1.38;
-      letter-spacing: -0.01em;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 18px rgba(255, 224, 150, 0.14);
+      line-height: 1.36;
+      letter-spacing: -0.005em;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.56), 0 0 18px rgba(255, 210, 120, 0.16);
+    }
+    .sb-speaker {
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #fde68a;
     }
     .sb-tail {
       position: absolute;
@@ -285,25 +301,61 @@
       pointer-events: none;
     }
 
-    /* Soft Luxury Warm-White Cursive Finale (#fdfcf9 + #f5efe6) */
+    /* Soft Warm Parchment-Beige Wish Card (#f5ebd6 / #efe3cc) with Luminous Golden Moon */
     #white-finale-overlay {
       position: fixed;
       inset: 0;
       z-index: 55;
-      background: radial-gradient(circle at 50% 45%, #fdfcf9 52%, #f5efe6 100%);
+      background: radial-gradient(circle at 50% 42%, #fdfcf9 0%, #f5ebd6 52%, #efe3cc 100%);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 20px 44px;
+      padding: max(12px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
       opacity: 0;
       pointer-events: none;
       overflow: hidden;
-      transition: opacity 2.2s ease-in-out;
+      transition: opacity 2.0s ease-in-out;
     }
     #white-finale-overlay.active {
       opacity: 1;
       pointer-events: auto;
+    }
+    .wf-golden-moon-wrap {
+      position: relative;
+      width: clamp(56px, 14.5vh, 108px);
+      height: clamp(56px, 14.5vh, 108px);
+      margin-bottom: clamp(6px, 1.8vh, 16px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transform: translateY(10px) scale(0.92);
+      transition: opacity 1.3s ease 0.25s, transform 1.3s cubic-bezier(0.22, 1, 0.36, 1) 0.25s;
+    }
+    #white-finale-overlay.reveal .wf-golden-moon-wrap {
+      opacity: 1;
+      transform: translateY(0) scale(var(--moon-beat-scale, 1));
+    }
+    .wf-moon-aura {
+      position: absolute;
+      inset: -48%;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle, rgba(255, 232, 168, 0.52) 0%, rgba(246, 192, 86, 0.24) 38%, rgba(212, 140, 48, 0.08) 64%, transparent 82%);
+      filter: blur(8px);
+      opacity: var(--moon-beat-glow, 0.85);
+      pointer-events: none;
+    }
+    .wf-golden-moon {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      box-shadow:
+        0 0 28px rgba(255, 224, 142, 0.72),
+        0 0 68px rgba(245, 185, 72, 0.44),
+        inset 0 0 18px rgba(255, 248, 220, 0.65);
     }
     .wf-side-svg {
       position: absolute;
@@ -356,10 +408,10 @@
       font-family: 'Cormorant Garamond', Georgia, serif;
       font-size: clamp(11px, 1.8vh, 15px);
       font-weight: 600;
-      letter-spacing: 0.32em;
+      letter-spacing: 0.34em;
       text-transform: uppercase;
-      color: #b89352;
-      margin-bottom: clamp(6px, 1.4vh, 14px);
+      color: #8b6423;
+      margin-bottom: clamp(4px, 1.2vh, 12px);
       opacity: 0;
       transform: translateY(10px);
       transition: opacity 0.9s ease 0.35s, transform 0.9s ease 0.35s;
@@ -373,12 +425,12 @@
       font-weight: 400;
       line-height: 1.12;
       margin: 0;
-      color: #1f1a17;
-      background: linear-gradient(125deg, #1f1a17 22%, #9a7432 52%, #1f1a17 82%);
+      color: #241c13;
+      background: linear-gradient(125deg, #241c13 18%, #9a6e24 52%, #241c13 84%);
       -webkit-background-clip: text;
       background-clip: text;
       -webkit-text-fill-color: transparent;
-      filter: drop-shadow(0 2px 12px rgba(197, 155, 75, 0.18));
+      filter: drop-shadow(0 2px 10px rgba(184, 140, 62, 0.22));
       clip-path: inset(0 100% 0 0);
       opacity: 0;
       transform: translateY(10px);
@@ -443,6 +495,16 @@
       .wf-side-svg { width: clamp(78px, 14vw, 140px); }
       #btn-finale-replay { bottom: 10px; padding: 6px 14px; font-size: 11.5px; }
     }
+
+    /* Keep debug controls hidden while force-showing #speech-layer + beige finale + rotate gate */
+    #story-pill,
+    #top-actions,
+    #bottom-stage,
+    #btn-finale-replay {
+      display: none !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
   </style>
 
   <script type="importmap">
@@ -461,9 +523,10 @@
   <div id="speech-layer" aria-live="polite">
     <div id="bubble-varen" class="speech-bubble hidden-bubble">
       <div class="sb-inner">
+        <span id="bubble-speaker" class="sb-speaker">VAREN</span>
         <div id="bubble-varen-text"></div>
         <svg class="sb-tail" viewBox="0 0 15 11" fill="none" aria-hidden="true">
-          <path d="M2 0 C2 5.5 0 9 0 11 C4.5 9.5 9.5 6 13.5 0 Z" fill="#E9ECF2"/>
+          <path d="M2 0 C2 5.5 0 9 0 11 C4.5 9.5 9.5 6 13.5 0 Z" fill="rgba(10, 14, 24, 0.80)"/>
         </svg>
       </div>
     </div>
@@ -524,6 +587,31 @@
     </svg>
 
     <div class="wf-center">
+      <div class="wf-golden-moon-wrap" id="wf-golden-moon-wrap" aria-hidden="true">
+        <div class="wf-moon-aura"></div>
+        <svg class="wf-golden-moon" viewBox="0 0 120 120">
+          <defs>
+            <radialGradient id="wfGoldMoonGrad" cx="38%" cy="32%" r="68%">
+              <stop offset="0%" stop-color="#fff9e2"/>
+              <stop offset="32%" stop-color="#fbe08e"/>
+              <stop offset="68%" stop-color="#eab148"/>
+              <stop offset="100%" stop-color="#b9781f"/>
+            </radialGradient>
+            <radialGradient id="wfGoldMoonRim" cx="50%" cy="50%" r="50%">
+              <stop offset="78%" stop-color="rgba(255,244,200,0)"/>
+              <stop offset="100%" stop-color="rgba(255,238,180,0.68)"/>
+            </radialGradient>
+          </defs>
+          <circle cx="60" cy="60" r="56" fill="url(#wfGoldMoonGrad)"/>
+          <!-- Soft organic lunar maria texture -->
+          <ellipse cx="44" cy="46" rx="14" ry="10" transform="rotate(-18 44 46)" fill="rgba(162, 102, 24, 0.17)"/>
+          <ellipse cx="74" cy="56" rx="16" ry="11" transform="rotate(14 74 56)" fill="rgba(148, 92, 20, 0.15)"/>
+          <ellipse cx="52" cy="78" rx="11" ry="8" transform="rotate(8 52 78)" fill="rgba(162, 102, 24, 0.14)"/>
+          <circle cx="70" cy="36" r="5.5" fill="rgba(165, 104, 24, 0.13)"/>
+          <circle cx="36" cy="68" r="4.2" fill="rgba(155, 96, 20, 0.12)"/>
+          <circle cx="60" cy="60" r="56" fill="url(#wfGoldMoonRim)"/>
+        </svg>
+      </div>
       <div class="wf-eyebrow">WISHING YOU A VERY</div>
       <h1 class="wf-cursive wf-title-1">Happy Birthday</h1>
       <div class="wf-cursive wf-title-2">Ambrin</div>
@@ -537,6 +625,7 @@
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { createVaren } from './varen.js';
     import { createLandscapeGate } from './js/landscape-gate.js';
+    import { getMusicTime, getBeatPulse, notifySceneReady } from './js/beat-sync.js';
 
     const isMobile = Math.min(window.innerWidth, window.innerHeight) < 768;
     const urlParams = new URLSearchParams(window.location.search);
@@ -2541,39 +2630,49 @@
     const bubbleVarenTextEl = document.getElementById('bubble-varen-text');
     const _bubbleProjVec = new THREE.Vector3();
 
+    const bubbleSpeakerEl = document.getElementById('bubble-speaker');
+
     const FAREWELL_SCRIPT = [
-      { start: 2.0, end: 4.8, text: 'We have come to the end of our stage...' },
-      { start: 4.8, end: 7.6, text: 'My time on Earth is over.' },
-      { start: 7.6, end: 9.8, text: 'Look up at the sky, Gurl ✨' }
+      { start: 0.8, end: 3.8, who: 'varen', speaker: 'VAREN', text: 'We have come to the end of our stage...' },
+      { start: 4.0, end: 7.0, who: 'girl', speaker: 'Ambrin', text: 'Look how bright the moon is tonight ✨' },
+      { start: 7.2, end: 10.3, who: 'varen', speaker: 'VAREN', text: 'My time on Earth is over… wait for what comes next.' },
+      { start: 10.5, end: 13.6, who: 'varen', speaker: 'VAREN', text: 'Look up at the sky, Gurl ✨' }
     ];
 
-    function setVarenSpeechBubble(text) {
-      const key = text || '';
+    function setVarenSpeechBubble(item) {
+      const key = item ? `${item.who}:${item.text}` : '';
       if (story.lastBubbleKey === key) return;
       story.lastBubbleKey = key;
+      story.activeSpeaker = item ? item.who : 'varen';
       if (!key) {
         bubbleVarenEl.classList.add('hidden-bubble');
       } else {
-        bubbleVarenTextEl.textContent = key;
+        if (bubbleSpeakerEl) bubbleSpeakerEl.textContent = item.speaker || 'VAREN';
+        bubbleVarenTextEl.textContent = item.text;
         bubbleVarenEl.classList.remove('hidden-bubble');
       }
     }
 
     function updateVarenBubbleScreenPos() {
       if (!story.lastBubbleKey || !varen.group.visible) return;
-      const anchor = varen.robot?.head || varen.group;
-      anchor.getWorldPosition(_bubbleProjVec);
-      _bubbleProjVec.y += varen.robot?.head ? 0.56 : 1.72;
+      if (story.activeSpeaker === 'girl') {
+        _bubbleProjVec.copy(girl.group.position);
+        _bubbleProjVec.y += 1.72;
+      } else {
+        const anchor = varen.robot?.head || varen.group;
+        anchor.getWorldPosition(_bubbleProjVec);
+        _bubbleProjVec.y += varen.robot?.head ? 0.56 : 1.72;
+      }
       _bubbleProjVec.project(camera);
 
       const vw = window.innerWidth;
       const vh = Math.max(1, window.innerHeight);
-      const bw = bubbleVarenEl.offsetWidth || 210;
-      const bh = bubbleVarenEl.offsetHeight || 42;
+      const bw = bubbleVarenEl.offsetWidth || 220;
+      const bh = bubbleVarenEl.offsetHeight || 48;
       const sx = (_bubbleProjVec.x * 0.5 + 0.5) * vw;
       const sy = (-_bubbleProjVec.y * 0.5 + 0.5) * vh;
-      const px = Math.max(12, Math.min(vw - 12 - bw, sx - bw * 0.5));
-      const py = Math.max(58, Math.min(vh - 96 - bh, sy - bh - 12));
+      const px = Math.max(14, Math.min(vw - 14 - bw, sx - bw * 0.5));
+      const py = Math.max(14, Math.min(vh - 18 - bh, sy - bh - 12));
       bubbleVarenEl.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0)`;
     }
 
@@ -2801,6 +2900,25 @@
       dissolveUniforms.uPixelRatio.value = renderer.getPixelRatio();
     }
 
+    const wfGoldenMoonWrap = document.getElementById('wf-golden-moon-wrap');
+    let finaleBeatLoopId = 0;
+    function startFinaleMoonBeatLoop() {
+      if (finaleBeatLoopId) return;
+      const tick = () => {
+        if (!story.whiteFinaleShown) {
+          finaleBeatLoopId = 0;
+          return;
+        }
+        const bp = getBeatPulse(getMusicTime(performance.now() * 0.001));
+        if (wfGoldenMoonWrap) {
+          wfGoldenMoonWrap.style.setProperty('--moon-beat-scale', (1.0 + bp * 0.055).toFixed(4));
+          wfGoldenMoonWrap.style.setProperty('--moon-beat-glow', (0.72 + bp * 0.28).toFixed(3));
+        }
+        finaleBeatLoopId = requestAnimationFrame(tick);
+      };
+      finaleBeatLoopId = requestAnimationFrame(tick);
+    }
+
     function animate() {
       requestAnimationFrame(animate);
       const now = performance.now() * 0.001;
@@ -2812,12 +2930,27 @@
       }
 
       story.phaseTime += dt;
-      story.decisionTime += dt;
+      const bgmSkyT = getMusicTime(140.0 + story.decisionTime);
+      const beatPulse = getBeatPulse(bgmSkyT);
+
+      if (story.phase === 'sky' && bgmSkyT >= 139.0 && bgmSkyT < 185.0) {
+        const musicSkyT = Math.max(0, bgmSkyT - 140.0);
+        if (Math.abs(musicSkyT - story.decisionTime) > 0.35) {
+          story.decisionTime += (musicSkyT - story.decisionTime) * Math.min(1, dt * 2.5);
+        } else {
+          story.decisionTime += dt;
+        }
+      } else {
+        story.decisionTime += dt;
+      }
 
       skyMat.uniforms.uTime.value = now;
       oceanMat.uniforms.uTime.value = now;
       bokehMat.uniforms.uTime.value = now;
       starMoonMat.uniforms.uTime.value = now;
+      starMoonMat.uniforms.uBeatPulse = starMoonMat.uniforms.uBeatPulse || { value: 0 };
+      starMoonMat.uniforms.uBeatPulse.value = beatPulse;
+      bokehMat.uniforms.uIntensity.value = 0.88 + beatPulse * 0.24;
       moonGroup.lookAt(camera.position);
 
       if (story.phase === 'meeting') {
@@ -2930,17 +3063,17 @@
         varen.setTheme('solar');
         varen.setEmotion('happy');
 
-        // A. Overhead farewell speech bubbles (VAREN only)
+        // A. Overhead farewell dialogue bubbles (VAREN & Gurl before dissolve)
         let activeLine = null;
         for (const item of FAREWELL_SCRIPT) {
           if (skyT >= item.start && skyT < item.end) {
-            activeLine = item.text;
+            activeLine = item;
             break;
           }
         }
         setVarenSpeechBubble(activeLine);
 
-        if (skyT >= 7.6 && skyT < 10.6) {
+        if (skyT >= 7.6 && skyT < 13.4) {
           story.farewellWaving = true;
           varen.setAction('wave');
         } else {
@@ -2948,23 +3081,23 @@
           varen.setAction('hover');
         }
 
-        // B. Sample VAREN's 3D surface right before dissolve starts
-        if (skyT >= 9.55 && !story.varenSampled) {
+        // B. Sample VAREN's 3D surface right before 2:34.0 Grand Euphoric Drop (skyT = 14.0)
+        if (skyT >= 13.7 && !story.varenSampled) {
           story.varenSampled = true;
           varen.update(now, dt);
           applyVarenRomanticOverride(story.poseBlend, story.decision, now);
           sampleVarenSurfaceToGPU();
         }
 
-        // Sweep GPU ASCII Wind Dissolve (uDissolve: 0.0 -> 1.45 over ~4.2s)
-        if (skyT >= 9.8) {
+        // Sweep GPU ASCII Wind Dissolve starting right on the 2:34.0 drop (skyT = 14.0)
+        if (skyT >= 14.0) {
           if (!story.dissolveStarted) {
             story.dissolveStarted = true;
             storyTextEl.textContent = 'VAREN dissolves into the starry wind for Ambrin ✨';
           }
           asciiPoints.visible = true;
-          // Calm, unhurried ~9.0s dissolve sweep (9.8s .. 18.8s)
-          const dProg = Math.min(1.0, (skyT - 9.8) / 9.0);
+          // Calm, unhurried ~9.0s dissolve sweep (14.0s .. 23.0s)
+          const dProg = Math.min(1.0, (skyT - 14.0) / 9.0);
           const uDis = dProg * 1.45;
           dissolveUniforms.uDissolve.value = uDis;
           varen.state.showHalo = uDis < 1.0;
@@ -2976,8 +3109,8 @@
           varen.group.visible = true;
         }
 
-        // C. Morph wind-swirling ASCII particles into bright "Happy Birthday Ambrin" (~4.5s: 14.5s .. 19.0s)
-        const textForm = smoothstep((skyT - 14.5) / 4.5);
+        // C. Morph wind-swirling ASCII particles into bright "Happy Birthday Ambrin" (~4.5s: 18.5s .. 23.0s)
+        const textForm = smoothstep((skyT - 18.5) / 4.5);
         dissolveUniforms.uTextForm.value = textForm;
         dissolveUniforms.uTime.value = now;
         dissolveUniforms.uVarenCenter.value.set(
@@ -2994,23 +3127,40 @@
         );
         moonMat.uniforms.uDim.value = lerp(1.0, 0.50, textForm);
 
-        // Hold luminous ASCII message in sky (~4.0s: 19.0s .. 23.0s), then soft 2.2s bloom to luxury white finale
-        if (skyT >= 23.0 && !story.whiteFinaleShown) {
+        // Hold luminous ASCII message in sky (~3.5s: 23.0s .. 26.5s), then soft bloom to warm beige cursive finale
+        if (skyT >= 26.5 && !story.whiteFinaleShown) {
           story.whiteFinaleShown = true;
           whiteFinaleEl?.classList.add('active');
+          startFinaleMoonBeatLoop();
           setTimeout(() => {
             if (story.whiteFinaleShown) whiteFinaleEl?.classList.add('reveal');
           }, 400);
           setTimeout(() => {
             if (story.whiteFinaleShown) whiteFinaleEl?.classList.add('show-replay');
           }, 2600);
+          // Auto-exit fullscreen cleanly ~2.5s after final beige wish card has appeared
+          setTimeout(() => {
+            try {
+              if (window.parent && window.parent !== window) {
+                window.parent.postMessage({ type: 'EXIT_FULLSCREEN' }, '*');
+              }
+            } catch {}
+            try {
+              if (document.fullscreenElement || document.webkitFullscreenElement) {
+                const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+                if (typeof exitFn === 'function') {
+                  Promise.resolve(exitFn.call(document)).catch(() => {});
+                }
+              }
+            } catch {}
+          }, 2600);
         }
-        if (skyT >= 25.4 && story.whiteFinaleShown) {
+        if (skyT >= 29.0 && story.whiteFinaleShown) {
           story.webglPaused = true;
         }
 
         // Girl stays 100% solid & gently tilts her head upward toward the sky message
-        if (skyT >= 13.8) {
+        if (skyT >= 17.5) {
           girl.state.lookPitch = lerp(girl.state.lookPitch, -0.46, Math.min(1, dt * 2.2));
           girl.state.lookYaw = lerp(girl.state.lookYaw, 0.24, Math.min(1, dt * 2.2));
         } else {
@@ -3029,7 +3179,7 @@
         computeMoonAlignedCamera(faceCenter, camDist, camDesiredTarget, camDesiredPos);
         camDesiredPos.y -= textForm * 1.15;
 
-        bokehMat.uniforms.uIntensity.value = lerp(bokehMat.uniforms.uIntensity.value, 1.0, dt * 3);
+        bokehMat.uniforms.uIntensity.value = Math.max(bokehMat.uniforms.uIntensity.value, 0.90 + getBeatPulse(getMusicTime(140.0 + skyT)) * 0.22);
         bokehMat.uniforms.uWarmth.value = lerp(bokehMat.uniforms.uWarmth.value, targetWarmth, dt * 3);
         romanticGlowLight.position.set(0, baseY + 1.4, SKY_CENTER.z + 1.5);
       } else {
@@ -3064,6 +3214,10 @@
       girl.update(now, dt);
 
       renderer.render(scene, camera);
+      if (!story._readySent) {
+        story._readySent = true;
+        notifySceneReady();
+      }
       updateVarenBubbleScreenPos();
     }
 

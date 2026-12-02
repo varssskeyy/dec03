@@ -736,16 +736,16 @@ export function updateGirlAnimation(girlRig, action, t, dt, meteorProgress = 0.2
     pose.rShZ = 1.44; pose.rShX = -0.32; pose.rElX = -0.32; pose.rElZ = 0.18; pose.rHandY = -0.25;
   } else if (action === 'ride') {
     const idleVib = Math.sin(t * 14.0) * 0.008;
-    pose.bodyY = -0.18 + idleVib;
+    pose.bodyY = -0.10 + idleVib;
     pose.dressRotX = 0.14;
-    pose.torsoRotX = 0.16;
-    pose.headRotX = -0.06;
+    pose.torsoRotX = 0.15;
+    pose.headRotX = -0.05;
     pose.headRotY = 0.10;
     pose.headRotZ = Math.sin(t * 2.2) * 0.025;
-    pose.lHipX = -1.05; pose.lHipZ = -0.14;
-    pose.rHipX = -1.05; pose.rHipZ = 0.14;
-    pose.lShX = -0.82; pose.lShZ = -0.16; pose.lElX = -0.68; pose.lElZ = 0.22; pose.lHandY = 0.45;
-    pose.rShX = -0.82; pose.rShZ = 0.16; pose.rElX = -0.68; pose.rElZ = -0.22; pose.rHandY = -0.45;
+    pose.lHipX = -0.92; pose.lHipZ = -0.15;
+    pose.rHipX = -0.92; pose.rHipZ = 0.15;
+    pose.lShX = -0.78; pose.lShZ = -0.16; pose.lElX = -0.66; pose.lElZ = 0.22; pose.lHandY = 0.45;
+    pose.rShX = -0.78; pose.rShZ = 0.16; pose.rElX = -0.66; pose.rElZ = -0.22; pose.rHandY = -0.45;
   } else if (action === 'idle') {
     const breath = Math.sin(t * 2.0);
     pose.bodyY = breath * 0.008;
